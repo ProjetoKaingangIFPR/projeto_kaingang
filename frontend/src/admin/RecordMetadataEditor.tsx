@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 
-export type RecordMetadata = { author: string | null; recorded_on: string | null };
+export type RecordMetadata = { name: string; author: string | null; recorded_on: string | null };
 export default function RecordMetadataEditor({ value, onChange, onSave, disabled }: {
   value: RecordMetadata; onChange?: (value: RecordMetadata) => void;
   onSave?: (value: RecordMetadata) => Promise<void>; disabled?: boolean;
@@ -8,12 +8,19 @@ export default function RecordMetadataEditor({ value, onChange, onSave, disabled
   const [draft, setDraft] = useState(value);
   const [dateText, setDateText] = useState(value.recorded_on?.split('-').reverse().join('/') ?? '');
   const dateInput = useRef<HTMLInputElement>(null);
+  const nameInput = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState('');
   function change(next: RecordMetadata) { setDraft(next); setFeedback(''); onChange?.(next); }
   return <details className="mt-3 border-t border-white/15 pt-3 text-sm">
-    <summary className="cursor-pointer break-words text-white/75 hover:text-white">{[value.author, value.recorded_on?.split('-').reverse().join('/')].filter(Boolean).join(' · ') || 'Adicionar autor e data'}</summary>
+    <summary className="cursor-pointer break-words text-white/75 hover:text-white">{[value.author, value.recorded_on?.split('-').reverse().join('/')].filter(Boolean).join(' · ') || 'Editar nome, autor e data'}</summary>
     <fieldset disabled={disabled || busy} className="mt-3 min-w-0 space-y-2">
+    <label className="block">Nome do arquivo
+      <input ref={nameInput} required maxLength={255} value={draft.name}
+        onChange={e => change({ ...draft, name: e.target.value })}
+        onInvalid={e => { e.currentTarget.closest('details')?.setAttribute('open', ''); }}
+        className="mt-1 block w-full min-w-0 rounded border border-white/20 bg-neutral-950 p-2"/>
+    </label>
     <label className="block">Autor (opcional)
       <input maxLength={180} value={draft.author ?? ''} onChange={e => change({ ...draft, author: e.target.value || null })}
         className="mt-1 block w-full min-w-0 rounded border border-white/20 bg-neutral-950 p-2"/>
@@ -36,7 +43,7 @@ export default function RecordMetadataEditor({ value, onChange, onSave, disabled
       <span className="mt-1 block text-xs text-white/50">Dia/mês/ano, por exemplo 25/11/2026.</span>
     </label>
     {onSave && <button type="button" disabled={busy || disabled} className="rounded border border-white/25 px-3 py-2 enabled:hover:bg-white/10 disabled:opacity-40" onClick={async () => {
-      if (!dateInput.current?.reportValidity()) return;
+      if (!nameInput.current?.reportValidity() || !dateInput.current?.reportValidity()) return;
       setBusy(true); setFeedback('');
       try { await onSave(draft); setFeedback('Dados salvos.'); }
       catch (err) { setFeedback(err instanceof Error ? err.message : 'Falha ao salvar.'); }

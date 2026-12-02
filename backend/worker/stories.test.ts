@@ -60,12 +60,16 @@ test('reserva concorrente, alteração da cota e publicação multipart no D1 e 
   assert.equal(cultureRecord?.cultural_year, 2024);
   assert.match(cultureRecord?.object_key ?? '', /^memorias-escola\/2024\/.+\/.+$/);
   await env.DB.prepare("UPDATE story_files SET status='ready' WHERE id=?").bind(appendedCultureId).run();
+  assert.equal((await request('/admin/story-collections/' + cultureCollection + '/order', 'PATCH', {
+    ids: [appendedCultureId, cultureId],
+  })).status, 200);
   const albums = await (await request('/cultural-weeks')).json() as { year: number; photos: { src: string; type: string }[] }[];
   assert.equal(albums[0].year, 2024);
   assert.equal(albums[0].photos.length, 2);
-  assert.equal(albums[0].photos[0].src, '/api/stories/' + cultureId + '/media');
+  assert.equal(albums[0].photos[0].src, '/api/stories/' + appendedCultureId + '/media');
   const cultures = await (await request('/admin/cultural-weeks')).json() as { files: { id: string }[] };
-  assert.equal(cultures.files[0].id, cultureId);
+  assert.equal(cultures.files[0].id, appendedCultureId);
+  assert.equal((await request('/admin/story-collections/missing/order', 'PATCH', { ids: ['missing'] })).status, 404);
   assert.equal((await request(admin, 'POST', { title: 'Inválido', kind: 'culture', files: [{ name: 'audio.mp3', type: 'audio/mpeg', size: 1 }] })).status, 400);
   const mixed = await request(admin, 'POST', { title: 'Outros registros', kind: 'culture', year: 2024, files: [
     { name: 'audio.mp3', type: 'audio/mpeg', size: 1 }, { name: 'video.mp4', type: 'video/mp4', size: 1 },
@@ -88,8 +92,16 @@ test('reserva concorrente, alteração da cota e publicação multipart no D1 e 
   assert.equal(dated.status, 201);
   const datedIds = (await dated.json() as { ids: string[] }).ids;
   await env.DB.prepare("UPDATE story_files SET status='ready'").run();
-  const chronological = await (await request('/stories')).json() as { name: string }[];
-  assert.deepEqual(chronological.map(file => file.name), ['antigo.mp3', 'recente.mp3', 'sem-data.mp3']);
+  const uploadedOrder = await (await request('/stories')).json() as { name: string }[];
+  assert.deepEqual(uploadedOrder.map(file => file.name), ['sem-data.mp3', 'recente.mp3', 'antigo.mp3']);
+  const datedCollection = await env.DB.prepare('SELECT collection FROM story_files WHERE id=?').bind(datedIds[0]).first<string>('collection');
+  assert.equal((await request('/admin/story-collections/' + datedCollection + '/order', 'PATCH', { ids: [datedIds[0]] })).status, 409);
+  const reordered = await request('/admin/story-collections/' + datedCollection + '/order', 'PATCH', {
+    ids: [datedIds[2], datedIds[0], datedIds[1]],
+  });
+  assert.equal(reordered.status, 200);
+  const publicOrder = await (await request('/stories')).json() as { name: string }[];
+  assert.deepEqual(publicOrder.map(file => file.name), ['antigo.mp3', 'sem-data.mp3', 'recente.mp3']);
   for (const id of datedIds) await request(admin + '/' + id, 'DELETE');
   const big = { title: 'Grande', files: [{ name: 'filme.mp4', type: 'video/mp4', size: 6e9 }] };
   const results = await Promise.all([request(admin, 'POST', big), request(admin, 'POST', big)]);
@@ -128,6 +140,7 @@ test('reserva concorrente, alteração da cota e publicação multipart no D1 e 
   const path = admin + '/' + id;
   assert.equal((await request(path, 'PATCH', { author: 'Maria', recorded_on: '2020-02-30' })).status, 400);
   assert.equal((await request(path, 'PATCH', { author: ' Maria ', recorded_on: '2020-03-15' })).status, 200);
+  assert.equal((await request(path, 'PATCH', { name: 'Fala da comunidade.mp4', author: 'Maria', recorded_on: '2020-03-15' })).status, 200);
   assert.deepEqual(await (await request('/stories')).json(), []);
   assert.equal((await request(path + '/start', 'POST')).status, 200);
   const put = (number: number, body: Uint8Array<ArrayBuffer>) => stories.request(path + '/parts/' + number, { method: 'PUT', body }, env);
@@ -141,9 +154,10 @@ test('reserva concorrente, alteração da cota e publicação multipart no D1 e 
   assert.equal((await request(path + '/finish', 'POST', parts)).status, 200);
   assert.equal((await request(path + '/finish', 'POST', parts)).status, 200);
   assert.equal((await (await request('/stories')).json() as unknown[]).length, 1);
-  const published = await (await request('/stories')).json() as { author: string; recorded_on: string }[];
+  const published = await (await request('/stories')).json() as { name: string; author: string; recorded_on: string }[];
   assert.equal(published[0].author, 'Maria');
   assert.equal(published[0].recorded_on, '2020-03-15');
+  assert.equal(published[0].name, 'Fala da comunidade.mp4');
   assert.equal((published[0] as unknown as { title: string }).title, 'Novo título');
   const stream = await stories.request('/stories/' + id + '/media', { headers: { Range: 'bytes=-2' } }, env);
   assert.equal(stream.status, 206);

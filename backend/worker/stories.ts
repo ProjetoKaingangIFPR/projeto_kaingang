@@ -27,7 +27,7 @@ type Item = { id: string; size: number; type: string; upload_id: string | null; 
 const item = (env: Env, id: string) => env.DB.prepare('SELECT * FROM story_files WHERE id=?').bind(id).first<Item>();
 const key = (file: Item) => file.object_key ?? 'stories/' + file.id;
 const fields = 'id, collection, title, name, type, size, status, author, recorded_on';
-const ordering = ' ORDER BY recorded_on IS NULL, recorded_on ASC, created ASC, collection, position, id';
+const ordering = ' ORDER BY (SELECT MIN(ordered.created) FROM story_files ordered WHERE ordered.collection=story_files.collection) ASC, story_files.collection, story_files.position, story_files.id';
 
 stories.patch('/admin/story-collections/:id', bodyLimit({ maxSize: 4096 }), async c => {
   const parsed = z.object({ title: z.string().trim().min(1).max(180) }).safeParse(await c.req.json().catch(() => null));
@@ -35,6 +35,23 @@ stories.patch('/admin/story-collections/:id', bodyLimit({ maxSize: 4096 }), asyn
   const saved = await c.env.DB.prepare("UPDATE story_files SET title=? WHERE collection=?")
     .bind(parsed.data.title, c.req.param('id')).run();
   if (!saved.meta.changes) return c.json({ error: 'História não encontrada.' }, 404);
+  return c.json({ saved: true });
+});
+
+stories.patch('/admin/story-collections/:id/order', bodyLimit({ maxSize: 1024 * 1024 }), async c => {
+  const parsed = z.object({ ids: z.array(z.string().trim().min(1).max(255)).min(1) })
+    .safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: 'Informe a ordem completa dos arquivos.' }, 400);
+  const { ids } = parsed.data;
+  if (new Set(ids).size !== ids.length) return c.json({ error: 'A ordem contém arquivos repetidos.' }, 400);
+  const collection = c.req.param('id');
+  const { results } = await c.env.DB.prepare('SELECT id FROM story_files WHERE collection=?').bind(collection).all<{ id: string }>();
+  const existingIds = new Set(results.map(file => file.id));
+  if (!existingIds.size) return c.json({ error: 'História não encontrada.' }, 404);
+  if (ids.length !== existingIds.size || ids.some(id => !existingIds.has(id)))
+    return c.json({ error: 'A lista de arquivos mudou. Atualize o acervo e tente novamente.' }, 409);
+  await c.env.DB.batch(ids.map((id, position) =>
+    c.env.DB.prepare('UPDATE story_files SET position=? WHERE id=? AND collection=?').bind(position, id, collection)));
   return c.json({ saved: true });
 });
 
@@ -72,12 +89,13 @@ stories.post('/admin/story-collections/:id/files', bodyLimit({ maxSize: 1024 * 1
 
 stories.patch('/admin/stories/:id', bodyLimit({ maxSize: 4096 }), async c => {
   const parsed = z.object({
+    name: z.string().trim().min(1).max(255).optional(),
     author: z.string().trim().max(180).nullable(),
     recorded_on: z.iso.date().nullable(),
   }).safeParse(await c.req.json().catch(() => null));
-  if (!parsed.success) return c.json({ error: 'Informe autor e data válidos ou deixe os campos vazios.' }, 400);
-  const saved = await c.env.DB.prepare("UPDATE story_files SET author=?, recorded_on=? WHERE id=? AND status!='deleting'")
-    .bind(parsed.data.author || null, parsed.data.recorded_on, c.req.param('id')).run();
+  if (!parsed.success) return c.json({ error: 'Informe nome, autor e data válidos ou deixe os campos opcionais vazios.' }, 400);
+  const saved = await c.env.DB.prepare("UPDATE story_files SET name=COALESCE(?,name), author=?, recorded_on=? WHERE id=? AND status!='deleting'")
+    .bind(parsed.data.name ?? null, parsed.data.author || null, parsed.data.recorded_on, c.req.param('id')).run();
   if (!saved.meta.changes) return c.json({ error: 'Registro não encontrado.' }, 404);
   return c.json({ saved: true });
 });
@@ -87,7 +105,7 @@ stories.get('/stories', async c => {
   return c.json(results);
 });
 stories.get('/cultural-weeks', async c => {
-  const { results } = await c.env.DB.prepare("SELECT id, collection, title, name, type, author, recorded_on, cultural_year FROM story_files WHERE kind='culture' AND status='ready' ORDER BY cultural_year DESC, recorded_on IS NULL, recorded_on, created, position, id")
+  const { results } = await c.env.DB.prepare("SELECT id, collection, title, name, type, author, recorded_on, cultural_year FROM story_files WHERE kind='culture' AND status='ready' ORDER BY cultural_year DESC, (SELECT MIN(ordered.created) FROM story_files ordered WHERE ordered.collection=story_files.collection) ASC, collection, position, id")
     .all<{ id: string; collection: string; title: string; name: string; type: string; author: string | null; recorded_on: string | null; cultural_year: number }>();
   const albums = new Map<string, { id: string; title: string; year: number; photos: { src: string; thumbnail: string; caption: string; type: string }[] }>();
   for (const file of results) {

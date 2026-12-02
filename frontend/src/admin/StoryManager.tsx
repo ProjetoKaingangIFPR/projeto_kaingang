@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, BookOpen, LoaderCircle, Plus, Trash2, Upload } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUp, BookOpen, LoaderCircle, Plus, Trash2, Upload } from 'lucide-react';
 import type { StoryFile } from '../components/sections/StoryGallery';
 import { api, ApiError } from './api';
 import { galleryImageUrl, MediaTile, type MediaFile } from './MediaTile';
@@ -311,6 +311,21 @@ export default function StoryManager({ onClose, culturalWeeks = false }: { onClo
     setEditing(true);
   }
 
+  function moveFile(index: number, direction: -1 | 1) {
+    if (!album) return;
+    const destination = index + direction;
+    if (destination < 0 || destination >= album.length) return;
+    const ordered = [...album];
+    [ordered[index], ordered[destination]] = [ordered[destination], ordered[index]];
+    void perform(async () => {
+      await api('/api/admin/story-collections/' + encodeURIComponent(albumId) + '/order', {
+        method: 'PATCH',
+        body: JSON.stringify({ ids: ordered.map(file => file.id) }),
+      });
+      setMessage('Ordem atualizada.');
+    });
+  }
+
   return <main aria-labelledby="story-manager-title" className="min-h-screen bg-[#171514] text-stone-100">
     <header className="relative isolate overflow-hidden border-b border-white/15 bg-[#520e17]">
       <img src="/images/intro_visita_virtual.jpg" alt="" className="absolute inset-y-0 right-0 -z-10 h-full w-2/3 object-cover object-center opacity-70 [mask-image:linear-gradient(to_right,transparent,black)] sm:w-1/2" />
@@ -396,7 +411,7 @@ export default function StoryManager({ onClose, culturalWeeks = false }: { onClo
         {!!files.length && <ul aria-label="Arquivos selecionados" className="grid max-h-[52svh] grid-cols-2 gap-4 overflow-y-auto p-1 sm:grid-cols-3">
           {files.map((file, index) => <MediaTile key={file.name + file.lastModified + index} file={file} size={bytes(file.size)}
             onOpen={() => setPreview({ files, index })} onRemove={reservation ? undefined : () => setFiles(current => current.filter((_, i) => i !== index))}>
-              <RecordMetadataEditor disabled={!!reservation} value={metadata.current.get(originals.current.get(file) ?? file) ?? { author: null, recorded_on: null }}
+              <RecordMetadataEditor disabled={!!reservation} value={metadata.current.get(originals.current.get(file) ?? file) ?? { name: file.name, author: null, recorded_on: null }}
                 onChange={value => metadata.current.set(originals.current.get(file) ?? file, value)}/>
             </MediaTile>)}
         </ul>}
@@ -471,17 +486,29 @@ export default function StoryManager({ onClose, culturalWeeks = false }: { onClo
               onClick={() => setSelecting(true)}>Selecionar arquivos para excluir</button>}
           </div>
           <ul className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3">
-            {album.map(file => <MediaTile key={file.id} file={file} size={bytes(file.size)} selected={selectedIds.includes(file.id)} onSelect={selecting ? checked => setSelectedIds(current => checked ? [...current, file.id] : current.filter(id => id !== file.id)) : undefined} onOpen={() => {
+            {album.map((file, index) => <MediaTile key={file.id} file={file} size={bytes(file.size)} selected={selectedIds.includes(file.id)} onSelect={selecting ? checked => setSelectedIds(current => checked ? [...current, file.id] : current.filter(id => id !== file.id)) : undefined} onOpen={() => {
               const published = album.filter(item => item.status === 'ready');
               setPreview({ files: published, index: published.indexOf(file) });
             }} onRemove={selecting ? undefined : () => {
               if (window.confirm('Remover ' + file.name + ' do acervo e liberar o espaço?')) void perform(() => remove(file));
             }}>
-              {!selecting && <RecordMetadataEditor key={file.id + file.author + file.recorded_on}
-                value={{ author: file.author ?? null, recorded_on: file.recorded_on ?? null }} onSave={async value => {
-                  await api(endpoint + '/' + file.id, { method: 'PATCH', body: JSON.stringify(value) });
-                  await refresh();
-                }}/>}
+              {!selecting && <>
+                <div className="mt-3 flex gap-2 border-t border-white/10 pt-3">
+                  <button type="button" disabled={index === 0} aria-label={'Mover ' + file.name + ' para cima'}
+                    onClick={() => moveFile(index, -1)} className="inline-flex items-center gap-1 rounded border border-white/20 px-2 py-1 text-sm enabled:cursor-pointer enabled:hover:bg-white/10 disabled:opacity-40">
+                    <ArrowUp size={15}/> Subir
+                  </button>
+                  <button type="button" disabled={index === album.length - 1} aria-label={'Mover ' + file.name + ' para baixo'}
+                    onClick={() => moveFile(index, 1)} className="inline-flex items-center gap-1 rounded border border-white/20 px-2 py-1 text-sm enabled:cursor-pointer enabled:hover:bg-white/10 disabled:opacity-40">
+                    <ArrowDown size={15}/> Descer
+                  </button>
+                </div>
+                <RecordMetadataEditor key={file.id + file.name + file.author + file.recorded_on}
+                  value={{ name: file.name, author: file.author ?? null, recorded_on: file.recorded_on ?? null }} onSave={async value => {
+                    await api(endpoint + '/' + file.id, { method: 'PATCH', body: JSON.stringify(value) });
+                    await refresh();
+                  }}/>
+              </>}
             </MediaTile>)}
           </ul>
         </> : <>

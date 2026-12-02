@@ -97,16 +97,7 @@ export function StoryGallery({ onClose }: { onClose?: () => void } = {}) {
   }
 
   const groups = new Map(files.map(file => [file.collection, file.title]));
-  const items = files.filter(file => file.collection === collection).sort((a, b) =>
-    a.recorded_on && b.recorded_on ? a.recorded_on.localeCompare(b.recorded_on)
-      : a.recorded_on ? -1 : b.recorded_on ? 1 : 0);
-  const dates = new Map<string, { file: StoryFile; position: number }[]>();
-  items.forEach((file, position) => {
-    const date = file.recorded_on ?? '';
-    const group = dates.get(date);
-    if (group) group.push({ file, position });
-    else dates.set(date, [{ file, position }]);
-  });
+  const items = files.filter(file => file.collection === collection);
   const current = items[index];
   const url = current && '/api/stories/' + current.id + '/media';
   const previewUrl = (file: StoryFile) => '/api/stories/' + file.id + '/media' +
@@ -132,15 +123,10 @@ export function StoryGallery({ onClose }: { onClose?: () => void } = {}) {
           <button onClick={() => chooseStory('')} className={action}><ArrowLeft size={16}/> Todas as histórias</button>
           <h2 ref={storyTitle} tabIndex={-1} className="mt-5 break-words text-2xl outline-none">{current.title}</h2>
           <p className="mb-5 mt-2 text-sm text-white/60">Escolha uma foto, um vídeo ou um áudio.</p>
-          <div aria-label="Registros da história" className="max-h-72 space-y-5 overflow-y-auto p-1 md:max-h-none md:overflow-visible">
-            {Array.from(dates, ([date, entries]) => <section key={date} aria-label={date ? date.split('-').reverse().join('/') : 'Sem data'}>
-              <h3 className="mb-3 flex items-center justify-between border-b border-white/15 pb-2 text-base">
-                <span>{date ? <time dateTime={date}>{date.split('-').reverse().join('/')}</time> : 'Sem data'}</span>
-                <span className="font-sans text-sm text-white/50">{entries.length}</span>
-              </h3>
-              <div className="grid grid-cols-2 gap-3">
-            {entries.map(({ file, position }) => <button key={file.id} aria-pressed={index === position}
-              aria-label={mediaLabel(file) + ' ' + (position + 1)}
+          <div aria-label="Registros da história" className="max-h-72 overflow-y-auto p-1 md:max-h-none">
+            <div className="grid grid-cols-2 gap-3">
+            {items.map((file, position) => <button key={file.id} aria-pressed={index === position}
+              aria-label={file.name + ', ' + mediaLabel(file) + ' ' + (position + 1)}
               aria-describedby={popup?.file.id === file.id ? 'record-details-popup' : undefined}
               onPointerEnter={event => { if (event.pointerType !== 'touch') showDetails(file, event.currentTarget); }}
               onPointerLeave={() => setPopup(null)}
@@ -152,10 +138,10 @@ export function StoryGallery({ onClose }: { onClose?: () => void } = {}) {
               {file.type.startsWith('image/') ? <img loading="lazy" decoding="async" alt="" src={previewUrl(file)}
                 onError={event => { if (event.currentTarget.src.endsWith('?preview=1')) event.currentTarget.src = '/api/stories/' + file.id + '/media'; }}
                 className="size-full object-cover transition-opacity group-hover:opacity-80"/> : file.type.startsWith('audio/') ? <Music2 aria-hidden="true" size={28}/> : <Film aria-hidden="true" size={28}/>}
-              <span className="absolute bottom-1 left-1 rounded bg-black/80 px-2 py-1 text-xs">{mediaLabel(file)} {position + 1}</span>
+              <span title={file.name} className="absolute bottom-1 left-1 max-w-[calc(100%-0.5rem)] truncate rounded bg-black/80 px-2 py-1 text-xs">{mediaLabel(file)} {position + 1} · {file.name}</span>
+              {file.recorded_on && <time dateTime={file.recorded_on} className="absolute right-1 top-1 rounded bg-black/80 px-2 py-1 text-xs">{file.recorded_on.split('-').reverse().join('/')}</time>}
             </button>)}
-              </div>
-            </section>)}
+            </div>
           </div>
         </> : <>
           <h2 className="text-2xl">Histórias da comunidade</h2>
@@ -196,7 +182,7 @@ export function StoryGallery({ onClose }: { onClose?: () => void } = {}) {
               {sidebarOpen ? 'Ocultar miniaturas' : 'Mostrar miniaturas'}
             </button>
             <div aria-live="polite" className="min-w-0 text-sm text-white/65">
-              <p>{mediaLabel(current)} {index + 1} de {items.length}</p>
+              <p>{mediaLabel(current)} {index + 1} de {items.length} · {current.name}</p>
               <p className="break-words text-white/90">{[current.author, current.recorded_on?.split('-').reverse().join('/')].filter(Boolean).join(' · ')}</p>
             </div>
             <div className="flex gap-2">
@@ -209,12 +195,12 @@ export function StoryGallery({ onClose }: { onClose?: () => void } = {}) {
             {failed === current.id ? <p role="alert" className="p-5 text-center">Não foi possível abrir este registro. <a className="mt-3 block underline hover:text-red-300" href={url} download={current.name}>Baixar arquivo</a></p>
               : current.type.startsWith('audio/') ? <div className="absolute inset-0 flex flex-col items-center justify-center gap-6 p-6">
                 <Music2 size={48} className="text-red-300" aria-hidden="true"/>
-                <p className="max-w-lg text-center font-display text-2xl">{current.title}</p>
-                <audio key={current.id} controls preload="metadata" aria-label={'Áudio de ' + current.title} src={url}
+                <p className="max-w-lg break-words text-center font-display text-2xl">{current.name}</p>
+                <audio key={current.id} controls preload="metadata" aria-label={'Áudio ' + current.name} src={url}
                   onLoadedData={() => setLoaded(current.id)} onError={() => setFailed(current.id)} className="w-full max-w-lg"/>
-              </div> : current.type.startsWith('video/') ? <video key={current.id} controls playsInline preload="metadata" aria-label={'Vídeo de ' + current.title}
+              </div> : current.type.startsWith('video/') ? <video key={current.id} controls playsInline preload="metadata" aria-label={'Vídeo ' + current.name}
                 src={url} onLoadedData={() => setLoaded(current.id)} onError={() => setFailed(current.id)} className="absolute inset-0 size-full object-contain p-3 md:p-6"/>
-              : <img key={current.id} alt={'Registro de ' + current.title} src={url} onLoad={() => setLoaded(current.id)} onError={() => setFailed(current.id)}
+              : <img key={current.id} alt={current.name} src={url} onLoad={() => setLoaded(current.id)} onError={() => setFailed(current.id)}
                 className="absolute inset-0 size-full object-contain p-3 md:p-6"/>}
           </div>
         </> : null}
