@@ -22,6 +22,7 @@ export default function StoryManager({ onClose, culturalWeeks = false }: { onClo
   const pageTitle = culturalWeeks ? 'Memórias da Escola' : 'Histórias contadas';
   const [preview, setPreview] = useState<{ files: MediaFile[]; index: number } | null>(null);
   const [albumId, setAlbumId] = useState('');
+  const [appendCollectionId, setAppendCollectionId] = useState('');
   const [renaming, setRenaming] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -92,6 +93,9 @@ export default function StoryManager({ onClose, culturalWeeks = false }: { onClo
     else collections.set(file.collection, [file]);
   }
   const album = collections.get(albumId);
+  const selectedAlbumFiles = album?.filter(file => selectedIds.includes(file.id)) ?? [];
+  const allAlbumFilesSelected = Boolean(album?.length && selectedAlbumFiles.length === album.length);
+  const appendCollection = appendCollectionId ? collections.get(appendCollectionId) : undefined;
   const occupied = storage?.occupied ?? storage?.files.reduce((sum, file) => sum + file.size, 0) ?? 0;
   const reserved = storage?.reserved ?? storage?.files.filter(file => file.status !== 'ready').reduce((sum, file) => sum + file.size, 0) ?? 0;
   const available = (storage?.capacity ?? 0) - occupied;
@@ -145,11 +149,18 @@ export default function StoryManager({ onClose, culturalWeeks = false }: { onClo
     activeTransfer.current = transfer;
     setUploadTotal(uploadFiles.reduce((sum, file) => sum + file.size, 0));
     setSent(0);
-    const batch = reservation ?? await api<Reservation>(culturalWeeks ? '/api/admin/cultural-weeks' : endpoint, {
-      method: 'POST', body: JSON.stringify({ title: title.trim(), kind: culturalWeeks ? 'culture' : 'story', ...(culturalWeeks ? { year: Number(culturalYear) } : {}), files: uploadFiles.map(file => ({
+    const batchUrl = appendCollectionId
+      ? '/api/admin/story-collections/' + encodeURIComponent(appendCollectionId) + '/files'
+      : culturalWeeks ? '/api/admin/cultural-weeks' : endpoint;
+    const batchFiles = uploadFiles.map(file => ({
         name: file.name, size: file.size, type: file.type,
         ...metadata.current.get(originals.current.get(file) ?? file),
-      })) }),
+      }));
+    const batchBody = appendCollectionId
+      ? { files: batchFiles }
+      : { title: title.trim(), kind: culturalWeeks ? 'culture' : 'story', ...(culturalWeeks ? { year: Number(culturalYear) } : {}), files: batchFiles };
+    const batch = reservation ?? await api<Reservation>(batchUrl, {
+      method: 'POST', body: JSON.stringify(batchBody),
     });
     setReservation(batch);
     const { ids, chunkSize } = batch;
@@ -192,7 +203,10 @@ export default function StoryManager({ onClose, culturalWeeks = false }: { onClo
     }
     setReservation(null);
     setTitle('');
-    setMessage('História publicada.');
+    setAppendCollectionId('');
+    setMessage(appendCollectionId
+      ? `Arquivos adicionados ${culturalWeeks ? 'ao álbum' : 'à história'}.`
+      : culturalWeeks ? 'Álbum publicado.' : 'História publicada.');
     setEditing(false);
   }
 
@@ -224,7 +238,10 @@ export default function StoryManager({ onClose, culturalWeeks = false }: { onClo
 
   async function removeSelected(entireStory = false) {
     const selectedFiles = album?.filter(file => entireStory || selectedIds.includes(file.id)) ?? [];
-    const subject = entireStory ? `a história “${album?.[0].title}” e seus ${selectedFiles.length} arquivos` : `${selectedFiles.length} arquivos desta história`;
+    const collectionLabel = culturalWeeks ? 'álbum' : 'história';
+    const subject = entireStory
+      ? `${culturalWeeks ? 'o' : 'a'} ${collectionLabel} “${album?.[0].title}” e seus ${selectedFiles.length} arquivos`
+      : `${selectedFiles.length} arquivos ${culturalWeeks ? 'deste álbum' : 'desta história'}`;
     if (!selectedFiles.length || !window.confirm(`Excluir permanentemente ${subject} e liberar ${bytes(selectedFiles.reduce((sum, file) => sum + file.size, 0))}?`)) return;
     setBusy(true);
     setError('');
@@ -246,11 +263,18 @@ export default function StoryManager({ onClose, culturalWeeks = false }: { onClo
         done++;
         setDeletion({ total: selectedFiles.length, done, failed, name: file.name });
       }
-      setMessage(entireStory && !failed ? 'História excluída.' : `${done - failed} de ${selectedFiles.length} arquivos removidos.`);
+      const removedCount = done - failed;
+      setMessage(entireStory && !failed
+        ? culturalWeeks ? 'Álbum excluído.' : 'História excluída.'
+        : failed
+          ? `${removedCount} de ${selectedFiles.length} ${selectedFiles.length === 1 ? 'arquivo' : 'arquivos'} ${removedCount === 1 ? 'removido' : 'removidos'}.`
+          : `${removedCount} ${removedCount === 1 ? 'arquivo removido' : 'arquivos removidos'}.`);
       if (failed) {
         setSelectedIds(selectedFiles.filter(file => !removedIds.has(file.id)).map(file => file.id));
         setSelecting(true);
-        setError(`${failed} arquivos não foram removidos. Eles continuam selecionados para você tentar novamente.`);
+        setError(failed === 1
+          ? '1 arquivo não foi removido. Ele continua selecionado para você tentar novamente.'
+          : `${failed} arquivos não foram removidos. Eles continuam selecionados para você tentar novamente.`);
       } else {
         setSelecting(false);
         setSelectedIds([]);
@@ -264,6 +288,27 @@ export default function StoryManager({ onClose, culturalWeeks = false }: { onClo
       setBusy(false);
       setDeletion(null);
     }
+  }
+
+  function beginAddingFiles() {
+    if (!album?.length) return;
+    if (reservation && appendCollectionId !== albumId) {
+      setError('Há um envio reservado para outro álbum. Retorne à seleção em andamento e conclua ou remova esses arquivos antes de iniciar outra adição.');
+      return;
+    }
+    if (appendCollectionId !== albumId && (files.length || title.trim())) {
+      if (!window.confirm('A seleção em andamento será descartada para adicionar arquivos a este álbum. Deseja continuar?')) return;
+      setFiles([]);
+      setTitle('');
+    }
+    setAppendCollectionId(albumId);
+    setTitle(album[0].title);
+    setCulturalYear(String(album[0].cultural_year ?? new Date().getFullYear()));
+    setSelectedIds([]);
+    setSelecting(false);
+    setError('');
+    setMessage('');
+    setEditing(true);
   }
 
   return <main aria-labelledby="story-manager-title" className="min-h-screen bg-[#171514] text-stone-100">
@@ -327,14 +372,20 @@ export default function StoryManager({ onClose, culturalWeeks = false }: { onClo
         </details>
       </section> : null}
       {editing ? <form className="min-w-0 space-y-5 rounded-xl bg-[#292523] p-5 sm:p-8 lg:col-start-1 lg:row-start-1" onSubmit={event => { event.preventDefault(); void perform(prepareMedia); }}>
-        <button type="button" onClick={() => setEditing(false)} className="inline-flex items-center gap-2 text-sm text-stone-300 hover:text-white"><ArrowLeft size={16}/> Acervo</button>
-        <h2 className="text-3xl">{culturalWeeks ? 'Novo álbum' : 'Nova história'}</h2>
-        {culturalWeeks && <label className="block">Ano do evento
-          <input type="number" required min={1900} max={2100} step={1} disabled={!!reservation} value={culturalYear} onChange={event => setCulturalYear(event.target.value)}
-            className="mt-2 block w-full rounded-lg border border-white/25 bg-neutral-950 p-3"/>
-        </label>}
-        <label className="block">{culturalWeeks ? 'Título do álbum' : 'Título da história'} <input required disabled={!!reservation} maxLength={180} value={title} onChange={e => setTitle(e.target.value)}
-          placeholder={culturalWeeks ? 'Ex.: Formatura, oficina ou semana cultural' : 'Ex.: Memórias de Maria'} className="mt-2 block w-full rounded-lg border border-white/25 bg-neutral-950 p-3" /></label>
+        <button type="button" onClick={() => setEditing(false)} className="inline-flex items-center gap-2 text-sm text-stone-300 hover:text-white"><ArrowLeft size={16}/> {appendCollectionId ? 'Voltar ao álbum' : 'Acervo'}</button>
+        <h2 className="text-3xl">{appendCollectionId ? 'Adicionar arquivos' : culturalWeeks ? 'Novo álbum' : 'Nova história'}</h2>
+        {appendCollectionId ? <div className="rounded-lg border border-white/15 bg-neutral-900 p-4">
+          <p className="text-sm text-stone-300">Os arquivos serão adicionados {culturalWeeks ? 'ao álbum' : 'à história'}:</p>
+          <p className="mt-1 font-semibold">{appendCollection?.[0]?.title ?? title}</p>
+          {culturalWeeks && <p className="mt-1 text-sm text-stone-300">Ano {appendCollection?.[0]?.cultural_year ?? culturalYear}</p>}
+        </div> : <>
+          {culturalWeeks && <label className="block">Ano do evento
+            <input type="number" required min={1900} max={2100} step={1} disabled={!!reservation} value={culturalYear} onChange={event => setCulturalYear(event.target.value)}
+              className="mt-2 block w-full rounded-lg border border-white/25 bg-neutral-950 p-3"/>
+          </label>}
+          <label className="block">{culturalWeeks ? 'Título do álbum' : 'Título da história'} <input required disabled={!!reservation} maxLength={180} value={title} onChange={e => setTitle(e.target.value)}
+            placeholder={culturalWeeks ? 'Ex.: Formatura, oficina ou semana cultural' : 'Ex.: Memórias de Maria'} className="mt-2 block w-full rounded-lg border border-white/25 bg-neutral-950 p-3" /></label>
+        </>}
         <label className="flex cursor-pointer flex-col items-center gap-2 rounded-lg border border-dashed border-stone-500 bg-[#211e1c] px-4 py-6 text-center transition-colors focus-within:ring-2 focus-within:ring-rose-300 hover:border-rose-300">
           <Upload size={24} className="text-rose-200"/>
           <span className="font-semibold">Escolher fotos, vídeos e áudios</span>
@@ -353,11 +404,13 @@ export default function StoryManager({ onClose, culturalWeeks = false }: { onClo
         {!!toPrepare.length && <p className="text-sm text-stone-300">Ao enviar, fotos JPEG e PNG e vídeos serão otimizados automaticamente neste dispositivo. As fotos podem ser salvas como PNG ou JPEG, mantendo a resolução e a transparência. Mantenha esta aba aberta até concluir.</p>}
         {storage && exceeds && !uploadTotal && <p role="alert" className="text-amber-300">A seleção excede o saldo em {bytes(selected - available)}. Retire arquivos ou ajuste a cota.</p>}
         {invalid && <p role="alert">Retire arquivos vazios ou incompatíveis. Aceitamos imagens JPEG, PNG, WebP, GIF, AVIF, BMP, TIFF, HEIC e HEIF; vídeos MP4, M4V, MOV, WebM e MKV; áudios MP3, M4A, WAV, OGG, Opus, AAC, FLAC e WebM.</p>}
-        <button disabled={!storage || !files.length || !title.trim() || invalid || (exceeds && !toPrepare.length)}
-          className="rounded bg-[#8B0000] px-5 py-2 font-semibold transition-colors enabled:cursor-pointer enabled:hover:bg-[#a30000] disabled:opacity-50">{reservation ? 'Continuar envio' : 'Enviar'}</button>
+        <button disabled={!storage || !files.length || (!appendCollectionId && !title.trim()) || (appendCollectionId && !appendCollection) || invalid || (exceeds && !toPrepare.length)}
+          className="rounded bg-[#8B0000] px-5 py-2 font-semibold transition-colors enabled:cursor-pointer enabled:hover:bg-[#a30000] disabled:opacity-50">
+          {reservation ? 'Continuar envio' : appendCollectionId ? `Enviar para ${culturalWeeks ? 'o álbum' : 'a história'}` : 'Enviar'}
+        </button>
       </form> : <section className="min-w-0 lg:col-start-1 lg:row-start-1">
         {album ? <>
-          <button className="mb-4 inline-flex items-center gap-2 text-sm text-stone-300 hover:text-white" onClick={() => { setAlbumId(''); setSelecting(false); setSelectedIds([]); }}><ArrowLeft size={16}/> Todas as histórias</button>
+          <button className="mb-4 inline-flex items-center gap-2 text-sm text-stone-300 hover:text-white" onClick={() => { setAlbumId(''); setSelecting(false); setSelectedIds([]); }}><ArrowLeft size={16}/> {culturalWeeks ? 'Todos os álbuns' : 'Todas as histórias'}</button>
           <h2 className="mb-5 break-words text-3xl">{album[0].title}</h2>{culturalWeeks && <p className="mb-4 text-white/60">Ano {album[0].cultural_year}</p>}
           {renaming ? <form className="mb-5 space-y-3 rounded-lg border border-white/15 bg-neutral-900 p-4" onSubmit={event => {
             event.preventDefault();
@@ -375,11 +428,15 @@ export default function StoryManager({ onClose, culturalWeeks = false }: { onClo
               <button disabled={!newTitle.trim()} className="rounded bg-[#8B0000] px-4 py-2 enabled:hover:bg-[#a30000] disabled:opacity-40">Salvar título</button>
               <button type="button" onClick={() => setRenaming(false)} className="rounded border border-white/25 px-4 py-2 hover:bg-white/10">Cancelar</button>
             </div>
-          </form> : <div className="mb-5 flex flex-wrap gap-3">
+          </form> : !selecting && <div className="mb-5 flex flex-wrap gap-3">
+            <button type="button" onClick={beginAddingFiles}
+              className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-[#a52a37] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#bd3543]">
+              <Upload size={16}/>{appendCollectionId === albumId && (files.length || reservation) ? 'Continuar adição' : 'Adicionar arquivos'}
+            </button>
             <button type="button" onClick={() => { setNewTitle(album[0].title); setRenaming(true); }}
               className="cursor-pointer rounded border border-white/25 px-4 py-2 text-sm hover:bg-white/10">Editar título</button>
             <button type="button" onClick={() => void removeSelected(true)}
-              className="inline-flex cursor-pointer items-center gap-2 rounded border border-red-300/50 px-4 py-2 text-sm text-red-200 hover:bg-red-950"><Trash2 size={16}/> Excluir história</button>
+              className="inline-flex cursor-pointer items-center gap-2 rounded border border-red-300/50 px-4 py-2 text-sm text-red-200 hover:bg-red-950"><Trash2 size={16}/> Excluir {culturalWeeks ? 'álbum' : 'história'}</button>
           </div>}
           <div className="sticky top-0 z-10 mb-5 rounded-xl border border-white/15 bg-neutral-900 p-4 shadow-lg">
             {deletion ? <div role="status" aria-live="polite" className="space-y-2">
@@ -387,16 +444,31 @@ export default function StoryManager({ onClose, culturalWeeks = false }: { onClo
               <progress aria-label="Progresso da exclusão" value={deletion.done} max={deletion.total} className="block h-2 w-full accent-rose-400"/>
               <p className="truncate text-sm text-stone-300">{deletion.name}</p>
               {!!deletion.failed && <p className="text-sm text-amber-200">{deletion.failed} falhas. Você poderá tentar novamente.</p>}
-            </div> : selecting ? <>
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <span className="font-medium">{selectedIds.length} selecionados · {bytes(album.filter(file => selectedIds.includes(file.id)).reduce((sum, file) => sum + file.size, 0))}</span>
-                <button type="button" className="cursor-pointer text-sm text-stone-300 hover:text-white" onClick={() => { setSelecting(false); setSelectedIds([]); }}>Concluir seleção</button>
+            </div> : selecting ? <section aria-label="Seleção para exclusão" className="space-y-3">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h3 className="font-semibold">Selecionar arquivos para excluir</h3>
+                  <p aria-live="polite" className="mt-1 text-sm text-stone-300">
+                    {selectedAlbumFiles.length
+                      ? `${selectedAlbumFiles.length} ${selectedAlbumFiles.length === 1 ? 'arquivo selecionado' : 'arquivos selecionados'} · ${bytes(selectedAlbumFiles.reduce((sum, file) => sum + file.size, 0))}`
+                      : 'Nenhum item selecionado. Marque as caixas dos arquivos que deseja excluir.'}
+                  </p>
+                </div>
+                <button type="button" className="cursor-pointer text-sm text-stone-300 underline underline-offset-4 hover:text-white"
+                  onClick={() => { setSelecting(false); setSelectedIds([]); }}>Cancelar seleção</button>
               </div>
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-                <button type="button" className="cursor-pointer text-sm underline hover:text-rose-200" onClick={() => setSelectedIds(selectedIds.length === album.length ? [] : album.map(file => file.id))}>{selectedIds.length === album.length ? 'Desmarcar todos' : 'Selecionar todos'}</button>
-                <button type="button" disabled={!selectedIds.length} onClick={() => void removeSelected()} className="inline-flex items-center gap-2 rounded-lg bg-[#a52a37] px-4 py-2.5 text-sm font-semibold enabled:cursor-pointer enabled:hover:bg-[#bd3543] disabled:opacity-40"><Trash2 size={16}/> Excluir selecionados</button>
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-3">
+                <button type="button" className="cursor-pointer text-sm underline underline-offset-4 hover:text-rose-200"
+                  onClick={() => setSelectedIds(allAlbumFilesSelected ? [] : album.map(file => file.id))}>
+                  {allAlbumFilesSelected ? 'Desmarcar todos' : 'Selecionar todos'}
+                </button>
+                <button type="button" disabled={!selectedAlbumFiles.length} onClick={() => void removeSelected()}
+                  className="inline-flex items-center gap-2 rounded-lg bg-[#a52a37] px-4 py-2.5 text-sm font-semibold enabled:cursor-pointer enabled:hover:bg-[#bd3543] disabled:cursor-not-allowed disabled:opacity-40">
+                  <Trash2 size={16}/> Excluir selecionados{selectedAlbumFiles.length ? ` (${selectedAlbumFiles.length})` : ''}
+                </button>
               </div>
-            </> : <button type="button" className="cursor-pointer rounded-lg border border-white/25 px-4 py-2 text-sm hover:bg-white/10" onClick={() => setSelecting(true)}>Selecionar arquivos</button>}
+            </section> : <button type="button" className="cursor-pointer rounded-lg border border-white/25 px-4 py-2 text-sm hover:bg-white/10"
+              onClick={() => setSelecting(true)}>Selecionar arquivos para excluir</button>}
           </div>
           <ul className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3">
             {album.map(file => <MediaTile key={file.id} file={file} size={bytes(file.size)} selected={selectedIds.includes(file.id)} onSelect={selecting ? checked => setSelectedIds(current => checked ? [...current, file.id] : current.filter(id => id !== file.id)) : undefined} onOpen={() => {
@@ -415,7 +487,7 @@ export default function StoryManager({ onClose, culturalWeeks = false }: { onClo
         </> : <>
           <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-3xl">{culturalWeeks ? 'Acervo de eventos da escola' : 'Acervo'}</h2>
-            <button disabled={!storage} onClick={() => setEditing(true)} className="inline-flex items-center gap-2 rounded-lg bg-[#a52a37] px-4 py-2.5 font-semibold text-white enabled:cursor-pointer enabled:hover:bg-[#bd3543] disabled:opacity-50"><Plus size={18}/>{files.length || title ? (culturalWeeks ? 'Continuar álbum' : 'Continuar história') : (culturalWeeks ? 'Novo álbum' : 'Nova história')}</button>
+            <button disabled={!storage} onClick={() => setEditing(true)} className="inline-flex items-center gap-2 rounded-lg bg-[#a52a37] px-4 py-2.5 font-semibold text-white enabled:cursor-pointer enabled:hover:bg-[#bd3543] disabled:opacity-50"><Plus size={18}/>{files.length || title ? appendCollectionId ? 'Continuar adição' : culturalWeeks ? 'Continuar álbum' : 'Continuar história' : (culturalWeeks ? 'Novo álbum' : 'Nova história')}</button>
           </div>
           {storage && !collections.size && <div className="rounded-xl border border-dashed border-stone-600 px-5 py-12 text-center">
             <BookOpen aria-hidden="true" className="mx-auto mb-4 text-rose-300" size={32}/>

@@ -22,6 +22,7 @@ const selection = z.object({
     recorded_on: z.iso.date().nullable().optional(),
   })).min(1),
 });
+const collectionFiles = z.object({ files: selection.shape.files });
 type Item = { id: string; size: number; type: string; upload_id: string | null; status: string; object_key: string | null };
 const item = (env: Env, id: string) => env.DB.prepare('SELECT * FROM story_files WHERE id=?').bind(id).first<Item>();
 const key = (file: Item) => file.object_key ?? 'stories/' + file.id;
@@ -35,6 +36,38 @@ stories.patch('/admin/story-collections/:id', bodyLimit({ maxSize: 4096 }), asyn
     .bind(parsed.data.title, c.req.param('id')).run();
   if (!saved.meta.changes) return c.json({ error: 'História não encontrada.' }, 404);
   return c.json({ saved: true });
+});
+
+stories.post('/admin/story-collections/:id/files', bodyLimit({ maxSize: 1024 * 1024 }), async c => {
+  if (!c.env.MEDIA) return c.json({ error: 'Configure o bucket R2.' }, 503);
+  const parsed = collectionFiles.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: 'Confira o formato e o tamanho dos arquivos.' }, 400);
+  const collection = c.req.param('id');
+  const existing = await c.env.DB.prepare("SELECT title, kind, cultural_year FROM story_files WHERE collection=? AND status!='deleting' LIMIT 1")
+    .bind(collection).first<{ title: string; kind: 'story' | 'culture'; cultural_year: number | null }>();
+  if (!existing) return c.json({ error: 'Álbum não encontrado.' }, 404);
+  if (existing.kind === 'culture' && !existing.cultural_year)
+    return c.json({ error: 'O ano deste álbum não está disponível.' }, 409);
+
+  const entries = parsed.data.files.map(file => {
+    const id = crypto.randomUUID();
+    return {
+      ...file,
+      id,
+      object_key: existing.kind === 'culture'
+        ? 'memorias-escola/' + existing.cultural_year + '/' + collection + '/' + id
+        : 'historias/' + collection + '/' + id,
+    };
+  });
+  const total = parsed.data.files.reduce((sum, file) => sum + file.size, 0);
+  const inserted = await c.env.DB.prepare(`INSERT INTO story_files
+    (id, collection, title, position, name, type, size, created, author, recorded_on, kind, cultural_year, object_key)
+    SELECT value->>'id', ?, ?, (SELECT COALESCE(MAX(position), -1) FROM story_files WHERE collection=?) + CAST(key AS INTEGER) + 1,
+      value->>'name', value->>'type', value->>'size', ?, NULLIF(value->>'author',''), value->>'recorded_on', ?, ?, value->>'object_key'
+    FROM json_each(?) WHERE (SELECT COALESCE(SUM(size),0) FROM story_files) + ? <= (SELECT capacity FROM story_storage WHERE id=1)`)
+    .bind(collection, existing.title, collection, Date.now(), existing.kind, existing.cultural_year, JSON.stringify(entries), total).run();
+  if (!inserted.meta.changes) return c.json({ error: 'Espaço insuficiente para esta seleção.' }, 409);
+  return c.json({ ids: entries.map(entry => entry.id), chunkSize }, 201);
 });
 
 stories.patch('/admin/stories/:id', bodyLimit({ maxSize: 4096 }), async c => {
