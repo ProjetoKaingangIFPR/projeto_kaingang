@@ -13,7 +13,13 @@ export default function RecordMetadataEditor({ value, onChange, onSave, disabled
   const [feedback, setFeedback] = useState('');
   function change(next: RecordMetadata) { setDraft(next); setFeedback(''); onChange?.(next); }
   return <details className="mt-3 border-t border-white/15 pt-3 text-sm">
-    <summary className="cursor-pointer break-words text-white/75 hover:text-white">{[value.author, value.recorded_on?.split('-').reverse().join('/')].filter(Boolean).join(' · ') || 'Editar nome, autor e data'}</summary>
+    <summary className="cursor-pointer break-words text-white/75 hover:text-white">
+      <span className="block">{value.name}</span>
+      <span className="mt-1 block text-xs text-rose-100 underline underline-offset-2">Editar nome, autor e data</span>
+      {(value.author || value.recorded_on) && <span className="mt-1 block text-xs text-stone-400">
+        {[value.author, value.recorded_on?.split('-').reverse().join('/')].filter(Boolean).join(' · ')}
+      </span>}
+    </summary>
     <fieldset disabled={disabled || busy} className="mt-3 min-w-0 space-y-2">
     <label className="block">Nome do arquivo
       <input ref={nameInput} required maxLength={255} value={draft.name}

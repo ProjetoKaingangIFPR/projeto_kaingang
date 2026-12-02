@@ -25,10 +25,26 @@ const selection = z.object({
 });
 const collectionFiles = z.object({ files: selection.shape.files });
 type Item = { id: string; size: number; type: string; upload_id: string | null; status: string; object_key: string | null };
+type StoryRow = {
+  id: string; collection: string; title: string; name: string; type: string; size: number;
+  status: string; author: string | null; recorded_on: string | null; cultural_year?: number | null;
+};
 const item = (env: Env, id: string) => env.DB.prepare('SELECT * FROM story_files WHERE id=?').bind(id).first<Item>();
 const key = (file: Item) => file.object_key ?? 'stories/' + file.id;
 const fields = 'id, collection, title, name, type, size, status, author, recorded_on';
-const ordering = ' ORDER BY (SELECT MIN(ordered.created) FROM story_files ordered WHERE ordered.collection=story_files.collection) ASC, story_files.collection, story_files.position, story_files.id';
+const ordering = ' ORDER BY (SELECT MIN(ordered.created) FROM story_files ordered WHERE ordered.collection=story_files.collection) ASC, story_files.collection, story_files.id';
+const fileNameOrder = new Intl.Collator('pt-BR', { numeric: true, sensitivity: 'base' });
+
+function sortCollectionFiles<T extends { collection: string; id: string; name: string }>(files: T[]) {
+  const collections = new Map<string, T[]>();
+  for (const file of files) {
+    const collection = collections.get(file.collection);
+    if (collection) collection.push(file);
+    else collections.set(file.collection, [file]);
+  }
+  return Array.from(collections.values()).flatMap(collection =>
+    collection.sort((a, b) => fileNameOrder.compare(a.name, b.name) || a.id.localeCompare(b.id)));
+}
 
 stories.patch('/admin/story-collections/:id', bodyLimit({ maxSize: 4096 }), async c => {
   const parsed = z.object({ title: z.string().trim().min(1).max(180) }).safeParse(await c.req.json().catch(() => null));
@@ -36,23 +52,6 @@ stories.patch('/admin/story-collections/:id', bodyLimit({ maxSize: 4096 }), asyn
   const saved = await c.env.DB.prepare("UPDATE story_files SET title=? WHERE collection=?")
     .bind(parsed.data.title, c.req.param('id')).run();
   if (!saved.meta.changes) return c.json({ error: 'História não encontrada.' }, 404);
-  return c.json({ saved: true });
-});
-
-stories.patch('/admin/story-collections/:id/order', bodyLimit({ maxSize: 1024 * 1024 }), async c => {
-  const parsed = z.object({ ids: z.array(z.string().trim().min(1).max(255)).min(1) })
-    .safeParse(await c.req.json().catch(() => null));
-  if (!parsed.success) return c.json({ error: 'Informe a ordem completa dos arquivos.' }, 400);
-  const { ids } = parsed.data;
-  if (new Set(ids).size !== ids.length) return c.json({ error: 'A ordem contém arquivos repetidos.' }, 400);
-  const collection = c.req.param('id');
-  const { results } = await c.env.DB.prepare('SELECT id FROM story_files WHERE collection=?').bind(collection).all<{ id: string }>();
-  const existingIds = new Set(results.map(file => file.id));
-  if (!existingIds.size) return c.json({ error: 'História não encontrada.' }, 404);
-  if (ids.length !== existingIds.size || ids.some(id => !existingIds.has(id)))
-    return c.json({ error: 'A lista de arquivos mudou. Atualize o acervo e tente novamente.' }, 409);
-  await c.env.DB.batch(ids.map((id, position) =>
-    c.env.DB.prepare('UPDATE story_files SET position=? WHERE id=? AND collection=?').bind(position, id, collection)));
   return c.json({ saved: true });
 });
 
@@ -102,14 +101,14 @@ stories.patch('/admin/stories/:id', bodyLimit({ maxSize: 4096 }), async c => {
 });
 
 stories.get('/stories', async c => {
-  const { results } = await c.env.DB.prepare('SELECT ' + fields + " FROM story_files WHERE status='ready' AND kind='story'" + ordering).all();
-  return c.json(results);
+  const { results } = await c.env.DB.prepare('SELECT ' + fields + " FROM story_files WHERE status='ready' AND kind='story'" + ordering).all<StoryRow>();
+  return c.json(sortCollectionFiles(results));
 });
 stories.get('/cultural-weeks', async c => {
-  const { results } = await c.env.DB.prepare("SELECT id, collection, title, name, type, author, recorded_on, cultural_year FROM story_files WHERE kind='culture' AND status='ready' ORDER BY cultural_year DESC, (SELECT MIN(ordered.created) FROM story_files ordered WHERE ordered.collection=story_files.collection) ASC, collection, position, id")
+  const { results } = await c.env.DB.prepare("SELECT id, collection, title, name, type, author, recorded_on, cultural_year FROM story_files WHERE kind='culture' AND status='ready' ORDER BY cultural_year DESC, (SELECT MIN(ordered.created) FROM story_files ordered WHERE ordered.collection=story_files.collection) ASC, collection, id")
     .all<{ id: string; collection: string; title: string; name: string; type: string; author: string | null; recorded_on: string | null; cultural_year: number }>();
   const albums = new Map<string, { id: string; title: string; year: number; photos: { src: string; thumbnail: string; caption: string; type: string }[] }>();
-  for (const file of results) {
+  for (const file of sortCollectionFiles(results)) {
     const album = albums.get(file.collection) ?? { id: file.collection, title: file.title, year: file.cultural_year, photos: [] };
     album.photos.push({
       src: '/api/stories/' + file.id + '/media',
@@ -123,11 +122,11 @@ stories.get('/cultural-weeks', async c => {
 });
 const listCollections: Handler<{ Bindings: Env }> = async c => {
   const kind = c.req.path.endsWith('/cultural-weeks') || c.req.query('kind') === 'culture' ? 'culture' : 'story';
-  const { results } = await c.env.DB.prepare('SELECT ' + fields + ', cultural_year FROM story_files WHERE kind=?' + ordering).bind(kind).all();
+  const { results } = await c.env.DB.prepare('SELECT ' + fields + ', cultural_year FROM story_files WHERE kind=?' + ordering).bind(kind).all<StoryRow>();
   const capacity = await c.env.DB.prepare('SELECT capacity FROM story_storage WHERE id=1').first<number>('capacity');
   const usage = await c.env.DB.prepare("SELECT COALESCE(SUM(size),0) AS occupied, COALESCE(SUM(CASE WHEN status!='ready' THEN size ELSE 0 END),0) AS reserved FROM story_files")
     .first<{ occupied: number; reserved: number }>();
-  return c.json({ files: results, capacity, occupied: usage?.occupied ?? 0, reserved: usage?.reserved ?? 0 });
+  return c.json({ files: sortCollectionFiles(results), capacity, occupied: usage?.occupied ?? 0, reserved: usage?.reserved ?? 0 });
 };
 stories.get('/admin/stories', listCollections);
 stories.get('/admin/cultural-weeks', listCollections);

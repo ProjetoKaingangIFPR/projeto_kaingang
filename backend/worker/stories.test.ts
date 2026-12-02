@@ -60,16 +60,12 @@ test('reserva concorrente, alteração da cota e publicação multipart no D1 e 
   assert.equal(cultureRecord?.cultural_year, 2024);
   assert.match(cultureRecord?.object_key ?? '', /^memorias-escola\/2024\/.+\/.+$/);
   await env.DB.prepare("UPDATE story_files SET status='ready' WHERE id=?").bind(appendedCultureId).run();
-  assert.equal((await request('/admin/story-collections/' + cultureCollection + '/order', 'PATCH', {
-    ids: [appendedCultureId, cultureId],
-  })).status, 200);
   const albums = await (await request('/cultural-weeks')).json() as { year: number; photos: { src: string; type: string }[] }[];
   assert.equal(albums[0].year, 2024);
   assert.equal(albums[0].photos.length, 2);
   assert.equal(albums[0].photos[0].src, '/api/stories/' + appendedCultureId + '/media');
   const cultures = await (await request('/admin/cultural-weeks')).json() as { files: { id: string }[] };
   assert.equal(cultures.files[0].id, appendedCultureId);
-  assert.equal((await request('/admin/story-collections/missing/order', 'PATCH', { ids: ['missing'] })).status, 404);
   assert.equal((await request(admin, 'POST', { title: 'Inválido', kind: 'culture', files: [{ name: 'audio.mp3', type: 'audio/mpeg', size: 1 }] })).status, 400);
   const mixed = await request(admin, 'POST', { title: 'Outros registros', kind: 'culture', year: 2024, files: [
     { name: 'audio.mp3', type: 'audio/mpeg', size: 1 }, { name: 'video.mp4', type: 'video/mp4', size: 1 },
@@ -85,23 +81,24 @@ test('reserva concorrente, alteração da cota e publicação multipart no D1 e 
   await request(admin + '/' + appendedCultureId, 'DELETE');
   await request(admin + '/' + cultureId, 'DELETE');
   const dated = await request(admin, 'POST', { title: 'Registros', files: [
-    { name: 'sem-data.mp3', type: 'audio/mpeg', size: 1 },
-    { name: 'recente.mp3', type: 'audio/mpeg', size: 1, recorded_on: '2024-01-01' },
-    { name: 'antigo.mp3', type: 'audio/mpeg', size: 1, recorded_on: '2010-01-01' },
+    { name: 'registro 10.mp3', type: 'audio/mpeg', size: 1 },
+    { name: 'registro 2.mp3', type: 'audio/mpeg', size: 1, recorded_on: '2024-01-01' },
+    { name: 'registro 1.mp3', type: 'audio/mpeg', size: 1, recorded_on: '2010-01-01' },
   ] });
   assert.equal(dated.status, 201);
   const datedIds = (await dated.json() as { ids: string[] }).ids;
   await env.DB.prepare("UPDATE story_files SET status='ready'").run();
   const uploadedOrder = await (await request('/stories')).json() as { name: string }[];
-  assert.deepEqual(uploadedOrder.map(file => file.name), ['sem-data.mp3', 'recente.mp3', 'antigo.mp3']);
+  assert.deepEqual(uploadedOrder.map(file => file.name), ['registro 1.mp3', 'registro 2.mp3', 'registro 10.mp3']);
   const datedCollection = await env.DB.prepare('SELECT collection FROM story_files WHERE id=?').bind(datedIds[0]).first<string>('collection');
-  assert.equal((await request('/admin/story-collections/' + datedCollection + '/order', 'PATCH', { ids: [datedIds[0]] })).status, 409);
-  const reordered = await request('/admin/story-collections/' + datedCollection + '/order', 'PATCH', {
-    ids: [datedIds[2], datedIds[0], datedIds[1]],
-  });
-  assert.equal(reordered.status, 200);
+  assert.equal((await request('/admin/story-collections/' + datedCollection + '/order', 'PATCH', { ids: [datedIds[0]] })).status, 404);
+  assert.equal((await request('/admin/stories/' + datedIds[0], 'PATCH', {
+    name: 'registro 3.mp3', author: null, recorded_on: null,
+  })).status, 200);
   const publicOrder = await (await request('/stories')).json() as { name: string }[];
-  assert.deepEqual(publicOrder.map(file => file.name), ['antigo.mp3', 'sem-data.mp3', 'recente.mp3']);
+  assert.deepEqual(publicOrder.map(file => file.name), ['registro 1.mp3', 'registro 2.mp3', 'registro 3.mp3']);
+  const adminOrder = await (await request('/admin/stories')).json() as { files: { name: string }[] };
+  assert.deepEqual(adminOrder.files.map(file => file.name), publicOrder.map(file => file.name));
   for (const id of datedIds) await request(admin + '/' + id, 'DELETE');
   const big = { title: 'Grande', files: [{ name: 'filme.mp4', type: 'video/mp4', size: 6e9 }] };
   const results = await Promise.all([request(admin, 'POST', big), request(admin, 'POST', big)]);

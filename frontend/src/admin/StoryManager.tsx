@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { DragEvent } from 'react';
-import { ArrowDown, ArrowLeft, ArrowUp, BookOpen, GripVertical, LoaderCircle, Plus, Trash2, Upload } from 'lucide-react';
+import { ArrowLeft, BookOpen, LoaderCircle, Plus, Trash2, Upload } from 'lucide-react';
 import type { StoryFile } from '../components/sections/StoryGallery';
 import { api, ApiError } from './api';
 import { galleryImageUrl, MediaTile, type MediaFile } from './MediaTile';
@@ -28,11 +27,6 @@ export default function StoryManager({ onClose, culturalWeeks = false }: { onClo
   const [newTitle, setNewTitle] = useState('');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [selecting, setSelecting] = useState(false);
-  const [reordering, setReordering] = useState(false);
-  const [orderDraft, setOrderDraft] = useState<string[]>([]);
-  const [draggingId, setDraggingId] = useState('');
-  const [dropTargetId, setDropTargetId] = useState('');
-  const [savingOrder, setSavingOrder] = useState(false);
   const [deletion, setDeletion] = useState<{ total: number; done: number; failed: number; name: string } | null>(null);
   const [storage, setStorage] = useState<Storage | null>(null);
   const [storageLoading, setStorageLoading] = useState(true);
@@ -102,12 +96,6 @@ export default function StoryManager({ onClose, culturalWeeks = false }: { onClo
     else collections.set(file.collection, [file]);
   }
   const album = collections.get(albumId);
-  const draftPositions = new Map(orderDraft.map((id, index): [string, number] => [id, index]));
-  const orderedAlbum = album && reordering
-    ? [...album].sort((a, b) => (draftPositions.get(a.id) ?? Infinity) - (draftPositions.get(b.id) ?? Infinity))
-    : album;
-  const orderChanged = Boolean(album && reordering &&
-    (orderDraft.length !== album.length || orderDraft.some((id, index) => album[index]?.id !== id)));
   const selectedAlbumFiles = album?.filter(file => selectedIds.includes(file.id)) ?? [];
   const allAlbumFilesSelected = Boolean(album?.length && selectedAlbumFiles.length === album.length);
   const appendCollection = appendCollectionId ? collections.get(appendCollectionId) : undefined;
@@ -326,107 +314,11 @@ export default function StoryManager({ onClose, culturalWeeks = false }: { onClo
     setEditing(true);
   }
 
-  function startReordering() {
-    if (!album) return;
-    setSelecting(false);
-    setSelectedIds([]);
-    setOrderDraft(album.map(file => file.id));
-    setDraggingId('');
-    setDropTargetId('');
-    setReordering(true);
-    setError('');
-    setMessage('');
-  }
-
-  function cancelReordering() {
-    setReordering(false);
-    setOrderDraft([]);
-    setDraggingId('');
-    setDropTargetId('');
-  }
-
-  function reorderDraft(sourceId: string, targetId: string, afterTarget: boolean) {
-    setOrderDraft(current => {
-      const sourceIndex = current.indexOf(sourceId);
-      const targetIndex = current.indexOf(targetId);
-      if (sourceIndex < 0 || targetIndex < 0 || sourceId === targetId) return current;
-      const next = [...current];
-      const [movedId] = next.splice(sourceIndex, 1);
-      const insertAt = next.indexOf(targetId) + (afterTarget ? 1 : 0);
-      next.splice(insertAt, 0, movedId);
-      return next;
-    });
-  }
-
-  function shiftDraftPosition(id: string, direction: -1 | 1) {
-    setOrderDraft(current => {
-      const index = current.indexOf(id);
-      const destination = index + direction;
-      if (index < 0 || destination < 0 || destination >= current.length) return current;
-      const next = [...current];
-      [next[index], next[destination]] = [next[destination], next[index]];
-      return next;
-    });
-  }
-
-  function handleDragOver(fileId: string, event: DragEvent<HTMLLIElement>) {
-    if (!draggingId || draggingId === fileId || savingOrder) return;
-    event.preventDefault();
-    event.dataTransfer.dropEffect = 'move';
-    setDropTargetId(fileId);
-  }
-
-  function handleDrop(fileId: string, event: DragEvent<HTMLLIElement>) {
-    event.preventDefault();
-    const sourceId = event.dataTransfer.getData('text/plain') || draggingId;
-    if (sourceId) {
-      const bounds = event.currentTarget.getBoundingClientRect();
-      reorderDraft(sourceId, fileId, event.clientY > bounds.top + bounds.height / 2);
-    }
-    setDraggingId('');
-    setDropTargetId('');
-  }
-
-  async function saveOrder() {
-    if (!album || !orderChanged) return;
-    setSavingOrder(true);
-    setError('');
-    setMessage('');
-    try {
-      await api('/api/admin/story-collections/' + encodeURIComponent(albumId) + '/order', {
-        method: 'PATCH',
-        body: JSON.stringify({ ids: orderDraft }),
-      });
-      setStorage(current => {
-        if (!current) return current;
-        const byId = new Map<string, StoryFile>();
-        current.files.forEach(file => byId.set(file.id, file));
-        let index = 0;
-        return {
-          ...current,
-          files: current.files.map(file => file.collection === albumId
-            ? byId.get(orderDraft[index++]) ?? file
-            : file),
-        };
-      });
-      setReordering(false);
-      setOrderDraft([]);
-      setMessage('Ordem salva e publicada.');
-    } catch (err) {
-      report(err);
-    } finally {
-      setSavingOrder(false);
-    }
-  }
-
   return <main aria-labelledby="story-manager-title" className="min-h-screen bg-[#171514] text-stone-100">
     <header className="relative isolate overflow-hidden border-b border-white/15 bg-[#520e17]">
       <img src="/images/intro_visita_virtual.jpg" alt="" className="absolute inset-y-0 right-0 -z-10 h-full w-2/3 object-cover object-center opacity-70 [mask-image:linear-gradient(to_right,transparent,black)] sm:w-1/2" />
       <div className="mx-auto max-w-6xl px-5 py-7 sm:px-10 sm:py-10">
-    <button disabled={busy || savingOrder} className="mb-8 inline-flex items-center gap-2 text-sm text-white/90 enabled:cursor-pointer enabled:hover:underline disabled:opacity-50" onClick={() => {
-      if (orderChanged && !window.confirm('Descartar a nova ordem que ainda não foi salva?')) return;
-      onClose();
-    }}>
+    <button disabled={busy} className="mb-8 inline-flex items-center gap-2 text-sm text-white/90 enabled:cursor-pointer enabled:hover:underline disabled:opacity-50" onClick={onClose}>
       <ArrowLeft size={16} aria-hidden="true" /> Voltar ao painel
     </button>
     <h1 id="story-manager-title" className="text-4xl leading-tight tracking-tight text-white sm:text-6xl">{pageTitle}</h1>
@@ -448,14 +340,13 @@ export default function StoryManager({ onClose, culturalWeeks = false }: { onClo
     {message && <p role="status" className="mb-5 rounded-lg border border-green-400/30 bg-green-950 p-3">{message}</p>}
     {error && <p role="alert" className="mb-5 rounded-lg border border-amber-400/30 bg-amber-950 p-3 text-amber-200">{error}</p>}
     {busy && !uploadTotal && !preparing && !deletion && <p role="status" className="mb-5 flex items-center gap-2 rounded-lg border border-white/15 bg-neutral-900 p-3 text-sm text-stone-200"><LoaderCircle size={16} className="animate-spin" aria-hidden="true"/>Salvando alterações…</p>}
-    {savingOrder && <p role="status" className="mb-5 flex items-center gap-2 rounded-lg border border-white/15 bg-neutral-900 p-3 text-sm text-stone-200"><LoaderCircle size={16} className="animate-spin" aria-hidden="true"/>Salvando nova ordem…</p>}
     {preparing && <section role="status" className="sticky top-0 z-20 mb-5 space-y-3 rounded-xl border border-rose-300/40 bg-neutral-900 p-4 shadow-xl">
       <div className="flex flex-wrap items-center justify-between gap-3"><strong>Otimizando arquivo {preparing.index} de {preparing.total}</strong>
         <button type="button" onClick={() => preparationController.current?.abort()} className="rounded border border-white/30 px-3 py-2 hover:bg-white/10">Cancelar otimização</button></div>
       <p className="break-all text-sm">{preparing.name} · {preparing.percent}%</p>
       <progress aria-label="Progresso da otimização" max={100} value={preparing.percent} className="block w-full accent-rose-400"/>
     </section>}
-    <fieldset disabled={busy || savingOrder} aria-busy={storageLoading || busy || savingOrder} className="grid min-w-0 gap-7 lg:grid-cols-[minmax(0,1fr)_17rem] lg:items-start">
+    <fieldset disabled={busy} aria-busy={storageLoading || busy} className="grid min-w-0 gap-7 lg:grid-cols-[minmax(0,1fr)_17rem] lg:items-start">
       {!storage && storageLoading && <p role="status" className="flex items-center gap-2 rounded-lg border border-white/15 bg-neutral-900 p-4 lg:col-span-2"><LoaderCircle size={18} className="animate-spin" aria-hidden="true"/>Carregando álbuns e armazenamento…</p>}
       {storage && storageLoading && <p role="status" className="flex items-center gap-2 text-sm text-stone-300 lg:col-span-2"><LoaderCircle size={16} className="animate-spin" aria-hidden="true"/>Atualizando o acervo…</p>}
       {!storage && storageLoadFailed && <div role="alert" className="rounded-lg border border-amber-400/30 bg-amber-950 p-4 text-amber-200 lg:col-span-2">
@@ -523,14 +414,9 @@ export default function StoryManager({ onClose, culturalWeeks = false }: { onClo
         </button>
       </form> : <section className="min-w-0 lg:col-start-1 lg:row-start-1">
         {album ? <>
-          <button className="mb-4 inline-flex items-center gap-2 text-sm text-stone-300 hover:text-white" onClick={() => {
-            if (orderChanged && !window.confirm('Descartar a nova ordem que ainda não foi salva?')) return;
-            cancelReordering();
-            setAlbumId('');
-            setSelecting(false);
-            setSelectedIds([]);
-          }}><ArrowLeft size={16}/> {culturalWeeks ? 'Todos os álbuns' : 'Todas as histórias'}</button>
+          <button className="mb-4 inline-flex items-center gap-2 text-sm text-stone-300 hover:text-white" onClick={() => { setAlbumId(''); setSelecting(false); setSelectedIds([]); }}><ArrowLeft size={16}/> {culturalWeeks ? 'Todos os álbuns' : 'Todas as histórias'}</button>
           <h2 className="mb-5 break-words text-3xl">{album[0].title}</h2>{culturalWeeks && <p className="mb-4 text-white/60">Ano {album[0].cultural_year}</p>}
+          <p className="mb-5 text-sm text-stone-300">A ordem na galeria segue o nome do arquivo. Edite os nomes para organizar fotos e vídeos.</p>
           {renaming ? <form className="mb-5 space-y-3 rounded-lg border border-white/15 bg-neutral-900 p-4" onSubmit={event => {
             event.preventDefault();
             void perform(async () => {
@@ -547,14 +433,10 @@ export default function StoryManager({ onClose, culturalWeeks = false }: { onClo
               <button disabled={!newTitle.trim()} className="rounded bg-[#8B0000] px-4 py-2 enabled:hover:bg-[#a30000] disabled:opacity-40">Salvar título</button>
               <button type="button" onClick={() => setRenaming(false)} className="rounded border border-white/25 px-4 py-2 hover:bg-white/10">Cancelar</button>
             </div>
-          </form> : !selecting && !reordering && <div className="mb-5 flex flex-wrap gap-3">
+          </form> : !selecting && <div className="mb-5 flex flex-wrap gap-3">
             <button type="button" onClick={beginAddingFiles}
               className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-[#a52a37] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#bd3543]">
               <Upload size={16}/>{appendCollectionId === albumId && (files.length || reservation) ? 'Continuar adição' : 'Adicionar arquivos'}
-            </button>
-            <button type="button" onClick={startReordering}
-              className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-rose-200/50 px-4 py-2.5 text-sm font-semibold text-rose-100 hover:bg-rose-950">
-              <GripVertical size={16}/>Reordenar arquivos
             </button>
             <button type="button" onClick={() => { setNewTitle(album[0].title); setRenaming(true); }}
               className="cursor-pointer rounded border border-white/25 px-4 py-2 text-sm hover:bg-white/10">Editar título</button>
@@ -590,62 +472,18 @@ export default function StoryManager({ onClose, culturalWeeks = false }: { onClo
                   <Trash2 size={16}/> Excluir selecionados{selectedAlbumFiles.length ? ` (${selectedAlbumFiles.length})` : ''}
                 </button>
               </div>
-            </section> : reordering ? <section aria-label="Reordenar arquivos" className="space-y-3">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <h3 className="font-semibold">Reordenar arquivos</h3>
-                  <p aria-live="polite" className="mt-1 text-sm text-stone-300">
-                    {orderChanged ? 'A ordem foi alterada. Salve para publicar na galeria.' : 'Arraste pela alça ou use Subir e Descer. A ordem exibida já é a prévia.'}
-                  </p>
-                </div>
-                <div className="flex gap-2">
-                  <button type="button" disabled={savingOrder} onClick={cancelReordering}
-                    className="rounded border border-white/25 px-3 py-2 text-sm enabled:cursor-pointer enabled:hover:bg-white/10 disabled:opacity-50">Cancelar</button>
-                  <button type="button" disabled={!orderChanged || savingOrder} onClick={() => void saveOrder()}
-                    className="inline-flex items-center gap-2 rounded-lg bg-[#a52a37] px-4 py-2 text-sm font-semibold enabled:cursor-pointer enabled:hover:bg-[#bd3543] disabled:cursor-not-allowed disabled:opacity-50">
-                    {savingOrder && <LoaderCircle size={16} className="animate-spin" aria-hidden="true"/>}Salvar ordem
-                  </button>
-                </div>
-              </div>
             </section> : <button type="button" className="cursor-pointer rounded-lg border border-white/25 px-4 py-2 text-sm hover:bg-white/10"
               onClick={() => setSelecting(true)}>Selecionar arquivos para excluir</button>}
           </div>
-          <ul aria-label={reordering ? 'Arquivos na ordem proposta' : 'Arquivos do álbum'} className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3">
-            {orderedAlbum?.map((file, index) => <MediaTile key={file.id} file={file} size={bytes(file.size)} selected={selectedIds.includes(file.id)} dragging={draggingId === file.id} dropTarget={dropTargetId === file.id}
-              onDragOver={reordering ? event => handleDragOver(file.id, event) : undefined}
-              onDrop={reordering ? event => handleDrop(file.id, event) : undefined}
+          <ul aria-label="Arquivos do álbum" className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3">
+            {album.map(file => <MediaTile key={file.id} file={file} size={bytes(file.size)} selected={selectedIds.includes(file.id)}
               onSelect={selecting ? checked => setSelectedIds(current => checked ? [...current, file.id] : current.filter(id => id !== file.id)) : undefined} onOpen={() => {
               const published = album.filter(item => item.status === 'ready');
               setPreview({ files: published, index: published.indexOf(file) });
-            }} onRemove={selecting || reordering ? undefined : () => {
+            }} onRemove={selecting ? undefined : () => {
               if (window.confirm('Remover ' + file.name + ' do acervo e liberar o espaço?')) void perform(() => remove(file));
             }}>
-              {reordering && <div className="mt-3 space-y-2 border-t border-white/10 pt-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-sm font-semibold text-rose-100">Posição {index + 1} de {orderedAlbum.length}</span>
-                  <button type="button" draggable={!savingOrder}
-                    onDragStart={event => {
-                      event.dataTransfer.effectAllowed = 'move';
-                      event.dataTransfer.setData('text/plain', file.id);
-                      setDraggingId(file.id);
-                    }}
-                    onDragEnd={() => { setDraggingId(''); setDropTargetId(''); }}
-                    className="inline-flex cursor-grab items-center gap-1 rounded border border-white/25 px-2 py-1 text-sm hover:bg-white/10 active:cursor-grabbing">
-                    <GripVertical size={15} aria-hidden="true"/>Arraste para mover
-                  </button>
-                </div>
-                <div className="flex gap-2">
-                  <button type="button" disabled={index === 0} aria-label={'Mover ' + file.name + ' para cima'}
-                    onClick={() => shiftDraftPosition(file.id, -1)} className="inline-flex items-center gap-1 rounded border border-white/20 px-2 py-1 text-sm enabled:cursor-pointer enabled:hover:bg-white/10 disabled:opacity-40">
-                    <ArrowUp size={15}/> Subir
-                  </button>
-                  <button type="button" disabled={index === orderedAlbum.length - 1} aria-label={'Mover ' + file.name + ' para baixo'}
-                    onClick={() => shiftDraftPosition(file.id, 1)} className="inline-flex items-center gap-1 rounded border border-white/20 px-2 py-1 text-sm enabled:cursor-pointer enabled:hover:bg-white/10 disabled:opacity-40">
-                    <ArrowDown size={15}/> Descer
-                  </button>
-                </div>
-              </div>}
-              {!selecting && !reordering && <>
+              {!selecting && <>
                 <RecordMetadataEditor key={file.id + file.name + file.author + file.recorded_on}
                   value={{ name: file.name, author: file.author ?? null, recorded_on: file.recorded_on ?? null }} onSave={async value => {
                     await api(endpoint + '/' + file.id, { method: 'PATCH', body: JSON.stringify(value) });
