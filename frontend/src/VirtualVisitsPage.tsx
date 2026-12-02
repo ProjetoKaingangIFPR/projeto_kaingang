@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Compass, ArrowLeft, ArrowRight } from "lucide-react";
+import { Compass, ArrowLeft, ArrowRight, LoaderCircle } from "lucide-react";
 import { Navbar } from "./components/layout/Navbar";
 import { TourData, EditorMode } from "./virtual-tour/types";
 import { DEFAULT_TOUR } from "./virtual-tour/data/defaultTour";
@@ -353,6 +353,7 @@ function VirtualTourExperience({
             className="flex h-full flex-col gap-4 items-center justify-center text-white/70"
             role="status"
           >
+            {loading && !loadError && <LoaderCircle size={20} className="animate-spin" aria-hidden="true" />}
             {loadError || "Carregando visita virtual…"}
             {loadError && (
               <button onClick={loadTour} className="underline transition-colors hover:text-white">

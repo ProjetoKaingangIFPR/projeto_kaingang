@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, BookOpen, Plus, Trash2, Upload } from 'lucide-react';
+import { ArrowLeft, BookOpen, LoaderCircle, Plus, Trash2, Upload } from 'lucide-react';
 import type { StoryFile } from '../components/sections/StoryGallery';
 import { api, ApiError } from './api';
 import { galleryImageUrl, MediaTile, type MediaFile } from './MediaTile';
@@ -28,6 +28,8 @@ export default function StoryManager({ onClose, culturalWeeks = false }: { onClo
   const [selecting, setSelecting] = useState(false);
   const [deletion, setDeletion] = useState<{ total: number; done: number; failed: number; name: string } | null>(null);
   const [storage, setStorage] = useState<Storage | null>(null);
+  const [storageLoading, setStorageLoading] = useState(true);
+  const [storageLoadFailed, setStorageLoadFailed] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
   const originals = useRef(new WeakMap<File, File>());
   const metadata = useRef(new WeakMap<File, RecordMetadata>());
@@ -52,13 +54,18 @@ export default function StoryManager({ onClose, culturalWeeks = false }: { onClo
     if (uploadTotal) progressPanel.current?.scrollIntoView({ block: 'start' });
   }, [uploadTotal]);
   const refresh = async () => {
+    setStorageLoading(true);
+    setStorageLoadFailed(false);
     try {
       setStorage(await api<Storage>(culturalWeeks ? '/api/admin/cultural-weeks' : endpoint));
     } catch (err) {
+      setStorageLoadFailed(true);
       if (err instanceof ApiError && err.status === 404) {
         throw new Error('A API deste ambiente ainda não disponibiliza o acervo de histórias. Verifique a versão do Worker que atende o site.');
       }
       throw err;
+    } finally {
+      setStorageLoading(false);
     }
   };
   const report = (err: unknown) => setError(err instanceof Error ? err.message : 'Falha na operação.');
@@ -191,6 +198,17 @@ export default function StoryManager({ onClose, culturalWeeks = false }: { onClo
 
   async function remove(file: StoryFile, silent = false) {
     await api(endpoint + '/' + file.id, { method: 'DELETE' });
+    setStorage(current => {
+      if (!current) return current;
+      const occupied = current.occupied ?? current.files.reduce((sum, item) => sum + item.size, 0);
+      const reserved = current.reserved ?? current.files.filter(item => item.status !== 'ready').reduce((sum, item) => sum + item.size, 0);
+      return {
+        ...current,
+        files: current.files.filter(item => item.id !== file.id),
+        occupied: Math.max(0, occupied - file.size),
+        reserved: file.status === 'ready' ? reserved : Math.max(0, reserved - file.size),
+      };
+    });
     if (reservation?.ids.includes(file.id)) {
       const index = reservation.ids.indexOf(file.id);
       const removedFile = files[index];
@@ -279,7 +297,13 @@ export default function StoryManager({ onClose, culturalWeeks = false }: { onClo
       <p className="break-all text-sm">{preparing.name} · {preparing.percent}%</p>
       <progress aria-label="Progresso da otimização" max={100} value={preparing.percent} className="block w-full accent-rose-400"/>
     </section>}
-    <fieldset disabled={busy} className="grid min-w-0 gap-7 lg:grid-cols-[minmax(0,1fr)_17rem] lg:items-start">
+    <fieldset disabled={busy} aria-busy={storageLoading} className="grid min-w-0 gap-7 lg:grid-cols-[minmax(0,1fr)_17rem] lg:items-start">
+      {!storage && storageLoading && <p role="status" className="flex items-center gap-2 rounded-lg border border-white/15 bg-neutral-900 p-4 lg:col-span-2"><LoaderCircle size={18} className="animate-spin" aria-hidden="true"/>Carregando álbuns e armazenamento…</p>}
+      {storage && storageLoading && <p role="status" className="flex items-center gap-2 text-sm text-stone-300 lg:col-span-2"><LoaderCircle size={16} className="animate-spin" aria-hidden="true"/>Atualizando o acervo…</p>}
+      {!storage && storageLoadFailed && <div role="alert" className="rounded-lg border border-amber-400/30 bg-amber-950 p-4 text-amber-200 lg:col-span-2">
+        <p>Não foi possível carregar o acervo. Tente novamente.</p>
+        <button type="button" disabled={storageLoading} onClick={() => void refresh().catch(report)} className="mt-2 underline underline-offset-4 enabled:hover:text-white disabled:opacity-50">Tentar novamente</button>
+      </div>}
       {storage ? <section className="order-last space-y-3 border-t border-stone-600 pt-5 lg:col-start-2 lg:row-start-1">
         <h2 className="text-xl">Armazenamento do acervo</h2>
         <p className="text-sm text-white/60">Espaço compartilhado pelas histórias e eventos da escola.</p>
@@ -301,7 +325,7 @@ export default function StoryManager({ onClose, culturalWeeks = false }: { onClo
             <button className="underline underline-offset-4 transition-colors hover:text-red-300 enabled:cursor-pointer disabled:opacity-50">Salvar cota</button>
           </form>
         </details>
-      </section> : <button className="order-last rounded-lg border border-white/20 p-4 hover:bg-neutral-800 lg:col-start-2 lg:row-start-1" onClick={() => perform(refresh)}>Carregar armazenamento</button>}
+      </section> : null}
       {editing ? <form className="min-w-0 space-y-5 rounded-xl bg-[#292523] p-5 sm:p-8 lg:col-start-1 lg:row-start-1" onSubmit={event => { event.preventDefault(); void perform(prepareMedia); }}>
         <button type="button" onClick={() => setEditing(false)} className="inline-flex items-center gap-2 text-sm text-stone-300 hover:text-white"><ArrowLeft size={16}/> Acervo</button>
         <h2 className="text-3xl">{culturalWeeks ? 'Novo álbum' : 'Nova história'}</h2>
@@ -391,7 +415,7 @@ export default function StoryManager({ onClose, culturalWeeks = false }: { onClo
         </> : <>
           <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-3xl">{culturalWeeks ? 'Acervo de eventos da escola' : 'Acervo'}</h2>
-            <button onClick={() => setEditing(true)} className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-[#a52a37] px-4 py-2.5 font-semibold text-white hover:bg-[#bd3543]"><Plus size={18}/>{files.length || title ? (culturalWeeks ? 'Continuar álbum' : 'Continuar história') : (culturalWeeks ? 'Novo álbum' : 'Nova história')}</button>
+            <button disabled={!storage} onClick={() => setEditing(true)} className="inline-flex items-center gap-2 rounded-lg bg-[#a52a37] px-4 py-2.5 font-semibold text-white enabled:cursor-pointer enabled:hover:bg-[#bd3543] disabled:opacity-50"><Plus size={18}/>{files.length || title ? (culturalWeeks ? 'Continuar álbum' : 'Continuar história') : (culturalWeeks ? 'Novo álbum' : 'Nova história')}</button>
           </div>
           {storage && !collections.size && <div className="rounded-xl border border-dashed border-stone-600 px-5 py-12 text-center">
             <BookOpen aria-hidden="true" className="mx-auto mb-4 text-rose-300" size={32}/>

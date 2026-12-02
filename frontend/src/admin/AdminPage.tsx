@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { ArrowLeft, BookOpen, Images, LockKeyhole, MapPinned } from "lucide-react";
+import { ArrowLeft, BookOpen, Images, LoaderCircle, LockKeyhole, MapPinned } from "lucide-react";
 import VirtualVisitsPage from "../VirtualVisitsPage";
 import StoryManager from "./StoryManager";
 import ChangePasswordModal from "./ChangePasswordModal";
@@ -129,7 +129,8 @@ export default function AdminPage() {
             Entre para gerenciar as histórias do acervo e a visita virtual.
           </p>
           {!session ? (
-            <div role="status" className="text-sm text-white/70">
+            <div role={error ? "alert" : "status"} aria-busy={!error} className="text-sm text-white/70">
+              {!error && <LoaderCircle size={16} className="mr-2 inline animate-spin" aria-hidden="true" />}
               {error || "Verificando acesso…"}
               {error && (
                 <button onClick={checkSession} className="block underline mt-3 transition-colors hover:text-red-300">
