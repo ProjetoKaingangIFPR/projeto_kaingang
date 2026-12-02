@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 export type RecordMetadata = { name: string; author: string | null; recorded_on: string | null };
 export default function RecordMetadataEditor({ value, onChange, onSave, disabled }: {
@@ -11,6 +11,10 @@ export default function RecordMetadataEditor({ value, onChange, onSave, disabled
   const nameInput = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState('');
+  useEffect(() => {
+    setDraft(value);
+    setDateText(value.recorded_on?.split('-').reverse().join('/') ?? '');
+  }, [value.name, value.author, value.recorded_on]);
   function change(next: RecordMetadata) { setDraft(next); setFeedback(''); onChange?.(next); }
   return <details className="mt-3 border-t border-white/15 pt-3 text-sm">
     <summary className="cursor-pointer break-words text-white/75 hover:text-white">

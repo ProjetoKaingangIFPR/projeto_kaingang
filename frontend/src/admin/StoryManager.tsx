@@ -11,6 +11,7 @@ import RecordMetadataEditor, { type RecordMetadata } from './RecordMetadataEdito
 type Storage = { files: StoryFile[]; capacity: number; occupied?: number; reserved?: number };
 type Reservation = { ids: string[]; chunkSize: number };
 const endpoint = '/api/admin/stories';
+const fileNameOrder = new Intl.Collator('pt-BR', { numeric: true, sensitivity: 'base' });
 function bytes(value: number) {
   const unit = value >= 1e9 ? 'GB' : value >= 1e6 ? 'MB' : value >= 1e3 ? 'kB' : 'B';
   const divisor = { GB: 1e9, MB: 1e6, kB: 1e3, B: 1 }[unit];
@@ -484,10 +485,24 @@ export default function StoryManager({ onClose, culturalWeeks = false }: { onClo
               if (window.confirm('Remover ' + file.name + ' do acervo e liberar o espaço?')) void perform(() => remove(file));
             }}>
               {!selecting && <>
-                <RecordMetadataEditor key={file.id + file.name + file.author + file.recorded_on}
+                <RecordMetadataEditor key={file.id}
                   value={{ name: file.name, author: file.author ?? null, recorded_on: file.recorded_on ?? null }} onSave={async value => {
                     await api(endpoint + '/' + file.id, { method: 'PATCH', body: JSON.stringify(value) });
-                    await refresh();
+                    const savedValue = { ...value, name: value.name.trim(), author: value.author?.trim() || null };
+                    setStorage(current => {
+                      if (!current) return current;
+                      const collectionFiles = current.files
+                        .filter(item => item.collection === file.collection)
+                        .map(item => item.id === file.id ? { ...item, ...savedValue } : item)
+                        .sort((a, b) => fileNameOrder.compare(a.name, b.name) || a.id.localeCompare(b.id));
+                      let index = 0;
+                      return {
+                        ...current,
+                        files: current.files.map(item => item.collection === file.collection
+                          ? collectionFiles[index++]
+                          : item),
+                      };
+                    });
                   }}/>
               </>}
             </MediaTile>)}
