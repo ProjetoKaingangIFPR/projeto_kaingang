@@ -159,19 +159,57 @@ test('reserva concorrente, alteração da cota e publicação multipart no D1 e 
   assert.equal(published[0].recorded_on, '2020-03-15');
   assert.equal(published[0].name, 'Fala da comunidade.mp4');
   assert.equal((published[0] as unknown as { title: string }).title, 'Novo título');
-  const stream = await stories.request('/stories/' + id + '/media', { headers: { Range: 'bytes=-2' } }, env);
-  assert.equal(stream.status, 206);
-  assert.deepEqual(new Uint8Array(await stream.arrayBuffer()), new Uint8Array([42, 43]));
-  const etag = stream.headers.get('ETag');
-  assert.ok(etag);
-  const revalidate = () => app.request('/api/stories/' + id + '/media', { headers: { 'If-None-Match': etag } }, env);
-  const cached = await revalidate();
-  assert.equal(cached.status, 304);
-  assert.equal(cached.headers.get('Cache-Control'), 'private, no-cache');
-  assert.equal((await request(path, 'DELETE')).status, 200);
-  assert.equal((await request(admin + '/' + appendedId, 'DELETE')).status, 200);
-  assert.equal((await revalidate()).status, 404);
-  assert.equal(await env.MEDIA.head(storedKey!), null);
-  assert.deepEqual(await (await request('/stories')).json(), []);
+  const cacheDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'caches');
+  const cachedRanges = new Map<string, Response>();
+  const cacheWrites: Promise<unknown>[] = [];
+  let cacheMatches = 0;
+  let cachePuts = 0;
+  Object.defineProperty(globalThis, 'caches', {
+    configurable: true,
+    value: { default: {
+      match: async (request: Request) => {
+        cacheMatches++;
+        return cachedRanges.get(request.url)?.clone();
+      },
+      put: async (request: Request, response: Response) => {
+        cachePuts++;
+        cachedRanges.set(request.url, response.clone());
+      },
+    } },
+  });
+  const executionContext = {
+    waitUntil: (promise: Promise<unknown>) => cacheWrites.push(promise),
+    passThroughOnException: () => {},
+  } as unknown as ExecutionContext;
+  try {
+    const streamRange = () => stories.request('/stories/' + id + '/media',
+      { headers: { Range: 'bytes=-2' } }, env, executionContext);
+    const stream = await streamRange();
+    assert.equal(stream.status, 206);
+    assert.deepEqual(new Uint8Array(await stream.arrayBuffer()), new Uint8Array([42, 43]));
+    await Promise.all(cacheWrites);
+    const repeatedStream = await streamRange();
+    assert.equal(repeatedStream.status, 206);
+    assert.deepEqual(new Uint8Array(await repeatedStream.arrayBuffer()), new Uint8Array([42, 43]));
+    assert.equal(cachePuts, 1);
+    assert.equal(cacheMatches, 2);
+
+    const etag = stream.headers.get('ETag');
+    assert.ok(etag);
+    const revalidate = () => app.request('/api/stories/' + id + '/media', { headers: { 'If-None-Match': etag } }, env);
+    const cached = await revalidate();
+    assert.equal(cached.status, 304);
+    assert.equal(cached.headers.get('Cache-Control'), 'private, no-cache');
+    assert.equal((await request(path, 'DELETE')).status, 200);
+    assert.equal((await streamRange()).status, 404);
+    assert.equal(cacheMatches, 2);
+    assert.equal((await request(admin + '/' + appendedId, 'DELETE')).status, 200);
+    assert.equal((await revalidate()).status, 404);
+    assert.equal(await env.MEDIA.head(storedKey!), null);
+    assert.deepEqual(await (await request('/stories')).json(), []);
+  } finally {
+    if (cacheDescriptor) Object.defineProperty(globalThis, 'caches', cacheDescriptor);
+    else Reflect.deleteProperty(globalThis, 'caches');
+  }
 });
 

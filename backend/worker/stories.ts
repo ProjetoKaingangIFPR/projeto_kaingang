@@ -6,6 +6,7 @@ import { jpegPreview } from './jpeg-preview';
 
 export const stories = new Hono<{ Bindings: Env }>();
 const chunkSize = 8 * 1024 * 1024;
+const rangeCacheLimit = chunkSize;
 const formats = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif',
   'image/bmp', 'image/tiff', 'image/heic', 'image/heif',
   'video/mp4', 'video/webm', 'video/quicktime', 'video/x-matroska',
@@ -273,9 +274,45 @@ stories.get('/stories/:id/media', async c => {
     headers.set('Content-Range', `bytes ${start}-${end}/${file.size}`);
   }
   const length = end - start + 1;
+  const mediaCache = file.type.startsWith('video/') && range && length <= rangeCacheLimit && typeof caches !== 'undefined'
+    ? (caches as CacheStorage & { default: Cache }).default
+    : undefined;
+  let cacheRequest: Request | undefined;
+  if (mediaCache) {
+    const cacheUrl = new URL(c.req.url);
+    cacheUrl.search = '';
+    cacheUrl.searchParams.set('__range_cache', `${key(file)}:${file.size}:${start}-${end}`);
+    cacheRequest = new Request(cacheUrl);
+    try {
+      const cached = await mediaCache.match(cacheRequest);
+      if (cached) {
+        headers.set('Content-Length', String(length));
+        headers.set('Content-Range', `bytes ${start}-${end}/${file.size}`);
+        return new Response(cached.body, { status: 206, headers });
+      }
+    } catch (err) {
+      console.warn('Story video range cache read failed for ' + file.id, err);
+    }
+  }
   const object = await c.env.MEDIA.get(key(file), range ? { range: { offset: start, length } } : {});
   if (!object) return c.notFound();
   headers.set('Content-Length', String(length));
+  if (mediaCache && cacheRequest) {
+    const cacheResponse = new Response(object.body, {
+      status: 200,
+      headers: {
+        'Content-Type': file.type,
+        'Content-Length': String(length),
+        'Cache-Control': 'public, max-age=3600',
+      },
+    });
+    const response = new Response(cacheResponse.clone().body, { status: 206, headers });
+    const cacheWrite = mediaCache.put(cacheRequest, cacheResponse).catch(err => {
+      console.warn('Story video range cache write failed for ' + file.id, err);
+    });
+    c.executionCtx.waitUntil(cacheWrite);
+    return response;
+  }
   return new Response(object.body, { status: range ? 206 : 200, headers });
 });
 

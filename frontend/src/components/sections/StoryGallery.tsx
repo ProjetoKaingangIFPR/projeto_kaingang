@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../../admin/api';
-import { ArrowLeft, BookOpen, Film, Play, ChevronLeft, ChevronRight, Minimize, Maximize, PanelLeftClose, PanelLeftOpen, Music2 } from 'lucide-react';
+import { ArrowLeft, BookOpen, Film, Play, ChevronLeft, ChevronRight, LoaderCircle, Minimize, Maximize, PanelLeftClose, PanelLeftOpen, Music2 } from 'lucide-react';
 
 export interface StoryFile {
   id: string;
@@ -27,6 +27,7 @@ export function StoryGallery({ onClose }: { onClose?: () => void } = {}) {
   const [index, setIndex] = useState(0);
   const [failed, setFailed] = useState('');
   const [loaded, setLoaded] = useState('');
+  const [videoMetadataLoaded, setVideoMetadataLoaded] = useState('');
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [popup, setPopup] = useState<{ file: StoryFile; left: number; top: number } | null>(null);
   useEffect(() => {
@@ -191,15 +192,21 @@ export function StoryGallery({ onClose }: { onClose?: () => void } = {}) {
             </div>
           </div>
           <div className="relative h-[52svh] min-h-0 overflow-hidden md:h-[calc(100svh-13rem)]">
-            {loaded !== current.id && failed !== current.id && <p role="status" className="absolute text-sm text-white/65">Carregando registro…</p>}
+            {loaded !== current.id && failed !== current.id && <p role="status" className="absolute left-5 top-5 z-10 flex items-center gap-2 rounded-lg bg-black/75 px-3 py-2 text-sm text-white/85">
+              <LoaderCircle size={16} className="animate-spin" aria-hidden="true"/>
+              {current.type.startsWith('video/')
+                ? videoMetadataLoaded === current.id ? 'Vídeo identificado; preparando o primeiro quadro…' : 'Conectando ao vídeo…'
+                : 'Carregando registro…'}
+            </p>}
             {failed === current.id ? <p role="alert" className="p-5 text-center">Não foi possível abrir este registro. <a className="mt-3 block underline hover:text-red-300" href={url} download={current.name}>Baixar arquivo</a></p>
               : current.type.startsWith('audio/') ? <div className="absolute inset-0 flex flex-col items-center justify-center gap-6 p-6">
                 <Music2 size={48} className="text-red-300" aria-hidden="true"/>
                 <p className="max-w-lg break-words text-center font-display text-2xl">{current.name}</p>
                 <audio key={current.id} controls preload="metadata" aria-label={'Áudio ' + current.name} src={url}
                   onLoadedData={() => setLoaded(current.id)} onError={() => setFailed(current.id)} className="w-full max-w-lg"/>
-              </div> : current.type.startsWith('video/') ? <video key={current.id} controls playsInline preload="metadata" aria-label={'Vídeo ' + current.name}
-                src={url} onLoadedData={() => setLoaded(current.id)} onError={() => setFailed(current.id)} className="absolute inset-0 size-full object-contain p-3 md:p-6"/>
+              </div>               : current.type.startsWith('video/') ? <video key={current.id} controls playsInline preload="metadata" aria-label={'Vídeo ' + current.name}
+                src={url} onLoadedMetadata={() => setVideoMetadataLoaded(current.id)} onLoadedData={() => setLoaded(current.id)}
+                onError={() => setFailed(current.id)} className="absolute inset-0 size-full object-contain p-3 md:p-6"/>
               : <img key={current.id} alt={current.name} src={url} onLoad={() => setLoaded(current.id)} onError={() => setFailed(current.id)}
                 className="absolute inset-0 size-full object-contain p-3 md:p-6"/>}
           </div>
