@@ -139,7 +139,7 @@ export function StoryGallery({ onClose }: { onClose?: () => void } = {}) {
               {file.type.startsWith('image/') ? <img loading="lazy" decoding="async" alt="" src={previewUrl(file)}
                 onError={event => { if (event.currentTarget.src.endsWith('?preview=1')) event.currentTarget.src = '/api/stories/' + file.id + '/media'; }}
                 className="size-full object-cover transition-opacity group-hover:opacity-80"/> : file.type.startsWith('audio/') ? <Music2 aria-hidden="true" size={28}/> : <Film aria-hidden="true" size={28}/>}
-              <span title={file.name} className="absolute bottom-1 left-1 max-w-[calc(100%-0.5rem)] truncate rounded bg-black/80 px-2 py-1 text-xs">{mediaLabel(file)} {position + 1} · {file.name}</span>
+              <span title={file.name} className="absolute bottom-1 left-1 max-w-[calc(100%-0.5rem)] truncate rounded bg-black/80 px-2 py-1 text-xs">{file.name}</span>
               {file.recorded_on && <time dateTime={file.recorded_on} className="absolute right-1 top-1 rounded bg-black/80 px-2 py-1 text-xs">{file.recorded_on.split('-').reverse().join('/')}</time>}
             </button>)}
             </div>
@@ -183,8 +183,9 @@ export function StoryGallery({ onClose }: { onClose?: () => void } = {}) {
               {sidebarOpen ? 'Ocultar miniaturas' : 'Mostrar miniaturas'}
             </button>
             <div aria-live="polite" className="min-w-0 text-sm text-white/65">
-              <p>{mediaLabel(current)} {index + 1} de {items.length} · {current.name}</p>
-              <p className="break-words text-white/90">{[current.author, current.recorded_on?.split('-').reverse().join('/')].filter(Boolean).join(' · ')}</p>
+              <p>{mediaLabel(current)} {index + 1} de {items.length}</p>
+              <p className="break-words text-white/90">{current.name}</p>
+              {(current.author || current.recorded_on) && <p>{[current.author, current.recorded_on?.split('-').reverse().join('/')].filter(Boolean).join(' · ')}</p>}
             </div>
             <div className="flex gap-2">
               <button disabled={!index} className={action} onClick={() => { setIndex(index - 1); setFailed(''); }}><ChevronLeft size={17}/> Anterior</button>
