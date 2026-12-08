@@ -199,13 +199,13 @@ export function StoryGallery({ onClose }: { onClose?: () => void } = {}) {
                 ? videoMetadataLoaded === current.id ? 'Vídeo identificado; preparando o primeiro quadro…' : 'Conectando ao vídeo…'
                 : 'Carregando registro…'}
             </p>}
-            {failed === current.id ? <p role="alert" className="p-5 text-center">Não foi possível abrir este registro. <a className="mt-3 block underline hover:text-red-300" href={url} download={current.name}>Baixar arquivo</a></p>
+            {failed === current.id ? <p role="alert" className="p-5 text-center">Não foi possível abrir este registro.</p>
               : current.type.startsWith('audio/') ? <div className="absolute inset-0 flex flex-col items-center justify-center gap-6 p-6">
                 <Music2 size={48} className="text-red-300" aria-hidden="true"/>
                 <p className="max-w-lg break-words text-center font-display text-2xl">{current.name}</p>
-                <audio key={current.id} controls preload="metadata" aria-label={'Áudio ' + current.name} src={url}
+                <audio key={current.id} controls controlsList="nodownload noplaybackrate" preload="metadata" aria-label={'Áudio ' + current.name} src={url}
                   onLoadedData={() => setLoaded(current.id)} onError={() => setFailed(current.id)} className="w-full max-w-lg"/>
-              </div>               : current.type.startsWith('video/') ? <video key={current.id} controls playsInline preload="metadata" aria-label={'Vídeo ' + current.name}
+              </div>               : current.type.startsWith('video/') ? <video key={current.id} controls controlsList="nodownload noplaybackrate" disablePictureInPicture playsInline preload="metadata" aria-label={'Vídeo ' + current.name}
                 src={url} onLoadedMetadata={() => setVideoMetadataLoaded(current.id)} onLoadedData={() => setLoaded(current.id)}
                 onError={() => setFailed(current.id)} className="absolute inset-0 size-full object-contain p-3 md:p-6"/>
               : <img key={current.id} alt={current.name} src={url} onLoad={() => setLoaded(current.id)} onError={() => setFailed(current.id)}

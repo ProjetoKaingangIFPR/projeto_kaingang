@@ -87,6 +87,25 @@ export default function App() {
     return () => window.removeEventListener("popstate", handleLocationChange);
   }, []);
 
+  useEffect(() => {
+    const preventMediaContextMenu = (event: MouseEvent) => {
+      if (event.target instanceof Element && event.target.closest("img, video, audio")) {
+        event.preventDefault();
+      }
+    };
+    const preventMediaDrag = (event: DragEvent) => {
+      if (event.target instanceof Element && event.target.closest("img, video, audio")) {
+        event.preventDefault();
+      }
+    };
+    document.addEventListener("contextmenu", preventMediaContextMenu);
+    document.addEventListener("dragstart", preventMediaDrag);
+    return () => {
+      document.removeEventListener("contextmenu", preventMediaContextMenu);
+      document.removeEventListener("dragstart", preventMediaDrag);
+    };
+  }, []);
+
   if (pathname === "/painel" || pathname === "/painel/") return <AdminPage />;
 
   const isStoriesPage = pathname === "/historias-contadas" || pathname === "/historias-contadas/";

@@ -10,7 +10,7 @@ function ComparisonVideo({ file, label, onPlayable }: { file: File; label: strin
   const url = useMediaUrl(file);
   return <figure className="min-w-0">
     <figcaption className="mb-2 flex justify-between gap-2 text-sm"><span>{label}</span><strong>{size(file.size)}</strong></figcaption>
-    {url && <video controls playsInline preload="metadata" aria-label={label} src={url} onPlay={event => {
+    {url && <video controls controlsList="nodownload noplaybackrate" disablePictureInPicture playsInline preload="metadata" aria-label={label} src={url} onPlay={event => {
       event.currentTarget.closest('dialog')?.querySelectorAll('video').forEach(video => {
         if (video !== event.currentTarget) video.pause();
       });

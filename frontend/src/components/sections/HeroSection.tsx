@@ -3,20 +3,39 @@ import { motion, AnimatePresence } from "framer-motion";
 
 export interface HeroSlide {
   id: string;
-  src: string;
+  desktopSrc: string;
+  mobileSrc?: string;
   alt: string;
   title: string;
 }
 
 // Descobre os arquivos sem importar as imagens: public é servido pela raiz.
-const heroImageModules = import.meta.glob<string>(
-  "/public/images/hero/*.{jpg,jpeg,png,webp,avif,svg,JPG,JPEG,PNG,WEBP,SVG}",
+const desktopHeroImageModules = import.meta.glob<string>(
+  "/public/images/hero/desktop/*.{jpg,jpeg,png,webp,avif,svg,JPG,JPEG,PNG,WEBP,SVG}",
   { query: "?url", import: "default" },
 );
 
-const DYNAMIC_SLIDES: HeroSlide[] = Object.keys(heroImageModules).map(
+const mobileHeroImageModules = import.meta.glob<string>(
+  "/public/images/hero/mobile/*.{jpg,jpeg,png,webp,avif,svg,JPG,JPEG,PNG,WEBP,SVG}",
+  { query: "?url", import: "default" },
+);
+
+const mobileHeroImagesByName = new Map(
+  Object.keys(mobileHeroImageModules).map((filePath) => {
+    const fileName =
+      filePath
+        .split("/")
+        .pop()
+        ?.replace(/\.[^/.]+$/, "")
+        .toLowerCase() || "";
+
+    return [fileName, filePath.replace(/^\/public/, "")];
+  }),
+);
+
+const DYNAMIC_SLIDES: HeroSlide[] = Object.keys(desktopHeroImageModules).map(
   (filePath, index) => {
-    const src = filePath.replace(/^\/public/, "");
+    const desktopSrc = filePath.replace(/^\/public/, "");
     const fileName =
       filePath
         .split("/")
@@ -25,7 +44,8 @@ const DYNAMIC_SLIDES: HeroSlide[] = Object.keys(heroImageModules).map(
 
     return {
       id: `hero-${index}-${fileName}`,
-      src,
+      desktopSrc,
+      mobileSrc: mobileHeroImagesByName.get(fileName.toLowerCase()),
       alt: `Memórias da Escola Indígena - ${fileName}`,
       title: fileName,
     };
@@ -36,7 +56,8 @@ const DYNAMIC_SLIDES: HeroSlide[] = Object.keys(heroImageModules).map(
 const FALLBACK_SLIDES: HeroSlide[] = [
   {
     id: "fallback-amostra",
-    src: "/images/amostra.jpeg",
+    desktopSrc: "/images/amostra.jpeg",
+    mobileSrc: "/images/amostra.jpeg",
     alt: "Memórias da Escola Indígena",
     title: "Memórias Vivas & Tradição",
   },
@@ -88,13 +109,21 @@ export const HeroSection: React.FC = () => {
             transition={{ duration: 1.2, ease: [0.16, 1, 0.3, 1] }}
             className="absolute inset-0 w-full h-full"
           >
-            <img
-              src={activeSlide.src}
-              alt={activeSlide.alt}
-              className="w-full h-full object-cover object-center select-none"
-              referrerPolicy="no-referrer"
-              loading="eager"
-            />
+            <picture className="block h-full w-full">
+              {activeSlide.mobileSrc && (
+                <source
+                  media="(max-width: 767px)"
+                  srcSet={activeSlide.mobileSrc}
+                />
+              )}
+              <img
+                src={activeSlide.desktopSrc}
+                alt={activeSlide.alt}
+                className="w-full h-full object-cover object-center select-none"
+                referrerPolicy="no-referrer"
+                loading="eager"
+              />
+            </picture>
             {/* Vinheta sutil e gradiente de iluminação natural para profundidade */}
             <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-black/25 pointer-events-none" />
           </motion.div>

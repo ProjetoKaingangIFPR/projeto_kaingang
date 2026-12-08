@@ -9,9 +9,9 @@ function CulturalMedia({ record, year, expanded = false }: { record: Photo; year
   const label = record.caption || 'Registro do evento de ' + year;
   const image = 'h-full min-h-0 w-full object-contain';
   return <div className={'grid place-items-center overflow-hidden bg-black ' + (expanded ? 'h-[65svh]' : 'aspect-[4/3]')}>
-    {failed ? <p role="alert" className="p-6 text-center">Este navegador não conseguiu abrir o registro. <a href={record.src} download className="block underline hover:text-red-300">Baixar arquivo</a></p>
-      : record.type?.startsWith('audio/') ? <div className="flex w-full max-w-lg flex-col items-center gap-5 p-6"><Music2 size={40} className="text-red-300" aria-hidden="true"/><audio controls preload="metadata" src={record.src} aria-label={label} onError={() => setFailed(true)} className="w-full"/></div>
-      : record.type?.startsWith('video/') ? <video controls playsInline preload="metadata" src={record.src} aria-label={label} onError={() => setFailed(true)} className={image}/>
+    {failed ? <p role="alert" className="p-6 text-center">Este navegador não conseguiu abrir o registro.</p>
+      : record.type?.startsWith('audio/') ? <div className="flex w-full max-w-lg flex-col items-center gap-5 p-6"><Music2 size={40} className="text-red-300" aria-hidden="true"/><audio controls controlsList="nodownload noplaybackrate" preload="metadata" src={record.src} aria-label={label} onError={() => setFailed(true)} className="w-full"/></div>
+      : record.type?.startsWith('video/') ? <video controls controlsList="nodownload noplaybackrate" disablePictureInPicture playsInline preload="metadata" src={record.src} aria-label={label} onError={() => setFailed(true)} className={image}/>
       : <img src={record.src} alt={label} onError={() => setFailed(true)} className={image}/>}
   </div>;
 }

@@ -36,3 +36,10 @@ body {
     font-optical-sizing: auto;
   }
 }
+img,
+video,
+audio {
+  -webkit-user-drag: none;
+  -webkit-touch-callout: none;
+  user-select: none;
+}
