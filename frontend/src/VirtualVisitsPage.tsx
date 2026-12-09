@@ -10,8 +10,17 @@ import { FloorPlanEditor } from "./virtual-tour/components/FloorPlanEditor";
 import { api, ApiError } from "./admin/api";
 import ChangePasswordModal from "./admin/ChangePasswordModal";
 
+<<<<<<< HEAD
 type VirtualVisitsPageProps = {
+=======
+export default function VirtualVisitsPage({
+  administrative = false,
+  onBackToAdmin,
+  onSessionEnd,
+}: {
+>>>>>>> f6af9d7 (feat: enhance HeroSection and NatureSection components with optional props and improved functionality)
   administrative?: boolean;
+  onBackToAdmin?: () => void;
   onSessionEnd?: (message?: string) => void;
   onBackToAdmin?: () => void;
 };
@@ -251,7 +260,11 @@ function VirtualTourExperience({
           className="inline-flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-white/80 transition-colors hover:bg-white/10 hover:text-white cursor-pointer"
         >
           <ArrowLeft className="h-4 w-4" />
+<<<<<<< HEAD
           {onBackToAdmin ? "Voltar ao painel" : "Voltar ao site"}
+=======
+          {onBackToAdmin ? "Painel" : "Voltar ao site"}
+>>>>>>> f6af9d7 (feat: enhance HeroSection and NatureSection components with optional props and improved functionality)
         </button>
         <div className="hidden items-center gap-2 text-xs font-semibold text-white/60 sm:flex">
           <Compass className="h-4 w-4" />

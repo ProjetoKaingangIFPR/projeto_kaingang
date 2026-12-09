@@ -1,20 +1,39 @@
 import React, { useEffect, useState } from "react";
-import { ImageProvider } from "./context/ImageContext";
-import { HeroSection } from "./components/sections/HeroSection";
+import { Render } from "@puckeditor/core";
 import { Navbar } from "./components/layout/Navbar";
-import { NatureSection } from "./components/sections/NatureSection";
-import { CultureSection } from "./components/sections/CultureSection";
 import { Footer } from "./components/layout/Footer";
-import { ContentMode } from "./types";
+import { AboutSection } from "./components/sections/AboutSection";
 import VirtualVisitsPage from "./VirtualVisitsPage";
 import AdminPage from "./admin/AdminPage";
+<<<<<<< HEAD
 import { AboutSection } from "./components/sections/AboutSection";
 import { StoriesSection } from "./components/sections/StoriesSection";
 import { SchoolMemoriesPage } from "./components/sections/SchoolMemoriesPage";
+=======
+import { api } from "./admin/api";
+import { homeConfig, type HomeData } from "./puck/homeConfig";
+import { DEFAULT_HOME_DATA } from "./puck/defaultHomeData";
+>>>>>>> f6af9d7 (feat: enhance HeroSection and NatureSection components with optional props and improved functionality)
 
 function MainApp() {
   const [activeSection, setActiveSection] = useState("inicio");
-  const [contentMode] = useState<ContentMode>("figma_exact");
+  const [homeData, setHomeData] = useState<HomeData>(DEFAULT_HOME_DATA);
+
+  useEffect(() => {
+    let active = true;
+    api<{ data: HomeData | null }>("/api/home")
+      .then((res) => {
+        if (active && res?.data) {
+          setHomeData(res.data);
+        }
+      })
+      .catch(() => {
+        // Mantém DEFAULT_HOME_DATA caso o endpoint ainda não exista ou falhe
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleNavSelect = (id: string) => {
     if (id === "eventos-escola") {
@@ -40,8 +59,13 @@ function MainApp() {
     } else if (
       id === "contato" ||
       id === "fale-conosco" ||
+<<<<<<< HEAD
       id === "sobre" ||
       id === "manual"
+=======
+      id === "manual" ||
+      id === "historias"
+>>>>>>> f6af9d7 (feat: enhance HeroSection and NatureSection components with optional props and improved functionality)
     ) {
       const el =
         document.getElementById(id) ||
@@ -57,24 +81,11 @@ function MainApp() {
   };
 
   return (
-    <div className="min-h-screen bg-black text-neutral-900 flex flex-col font-sans selection:bg-[#8B0000] selection:text-white">
-      <main className="flex-1">
-        {/* 1. Hero com Slideshow Automático */}
-        <HeroSection />
-
-        {/* 2. Barra de Navegação Vermelha Sticky */}
-        <Navbar activeSection={activeSection} onSelectNav={handleNavSelect} />
-
-        {/* 3. Seção Floresta com Parallax de Portal */}
-        <NatureSection mode={contentMode} onSelectNav={handleNavSelect} />
-
-        {/* 4. Seção Cultura e Memórias */}
-        <CultureSection mode={contentMode} onSelectNav={handleNavSelect} />
-      </main>
-
-      {/* 5. Rodapé Preto Puro de 3 Colunas com Ancoragem */}
-      <Footer onSelectNav={handleNavSelect} />
-    </div>
+    <Render
+      config={homeConfig}
+      data={homeData}
+      metadata={{ activeSection, onSelectNav: handleNavSelect }}
+    />
   );
 }
 
@@ -123,16 +134,26 @@ export default function App() {
       window.history.pushState({}, "", tour ? "/visitas-virtuais" : `/#${id}`);
       window.dispatchEvent(new PopStateEvent("popstate"));
       window.setTimeout(() => {
-        const target = document.getElementById(id === "escola" ? "memorias-escola" : id);
+        const target = document.getElementById(
+          id === "escola" ? "memorias-escola" : id,
+        );
         if (target) target.scrollIntoView();
         else window.scrollTo(0, 0);
       }, 0);
     };
     return (
       <div className="min-h-screen bg-neutral-950 font-sans flex flex-col">
+<<<<<<< HEAD
         <Navbar activeSection={isSchoolPage ? "escola" : isStoriesPage ? "historias" : "sobre"} onSelectNav={navigateFromAbout} />
         <main className="flex-1">{isSchoolPage ? <SchoolMemoriesPage /> : isStoriesPage ? <StoriesSection /> : <AboutSection />}</main>
         {!isStoriesPage && <Footer onSelectNav={navigateFromAbout} />}
+=======
+        <Navbar activeSection="sobre" onSelectNav={navigateFromAbout} />
+        <main className="flex-1">
+          <AboutSection />
+        </main>
+        <Footer onSelectNav={navigateFromAbout} />
+>>>>>>> f6af9d7 (feat: enhance HeroSection and NatureSection components with optional props and improved functionality)
       </div>
     );
   }
@@ -141,9 +162,5 @@ export default function App() {
     return <VirtualVisitsPage />;
   }
 
-  return (
-    <ImageProvider>
-      <MainApp />
-    </ImageProvider>
-  );
+  return <MainApp />;
 }
