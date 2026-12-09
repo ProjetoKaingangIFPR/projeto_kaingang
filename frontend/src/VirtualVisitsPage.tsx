@@ -10,17 +10,8 @@ import { FloorPlanEditor } from "./virtual-tour/components/FloorPlanEditor";
 import { api, ApiError } from "./admin/api";
 import ChangePasswordModal from "./admin/ChangePasswordModal";
 
-<<<<<<< HEAD
 type VirtualVisitsPageProps = {
-=======
-export default function VirtualVisitsPage({
-  administrative = false,
-  onBackToAdmin,
-  onSessionEnd,
-}: {
->>>>>>> f6af9d7 (feat: enhance HeroSection and NatureSection components with optional props and improved functionality)
   administrative?: boolean;
-  onBackToAdmin?: () => void;
   onSessionEnd?: (message?: string) => void;
   onBackToAdmin?: () => void;
 };
@@ -35,17 +26,20 @@ export default function VirtualVisitsPage(props: VirtualVisitsPageProps) {
 
   const navigateFromIntro = (id: string) => {
     if (id === "visitas" || id === "visitas-info") return;
-    const destination = id === "sobre"
-      ? "/sobre"
-      : id === "historias"
-        ? "/historias-contadas"
-        : id === "escola" || id === "memorias-escola"
-          ? "/memorias-da-escola"
-        : `/#${id === "escola" ? "memorias-escola" : id}`;
+    const destination =
+      id === "sobre"
+        ? "/sobre"
+        : id === "historias"
+          ? "/historias-contadas"
+          : id === "escola" || id === "memorias-escola"
+            ? "/memorias-da-escola"
+            : `/#${id === "escola" ? "memorias-escola" : id}`;
     window.history.pushState({}, "", destination);
     window.dispatchEvent(new PopStateEvent("popstate"));
     window.setTimeout(() => {
-      const target = document.getElementById(id === "escola" ? "memorias-escola" : id);
+      const target = document.getElementById(
+        id === "escola" ? "memorias-escola" : id,
+      );
       if (target) target.scrollIntoView();
       else window.scrollTo(0, 0);
     }, 0);
@@ -64,12 +58,15 @@ export default function VirtualVisitsPage(props: VirtualVisitsPageProps) {
           className="mx-auto grid min-h-[calc(100svh-3.5rem)] max-w-7xl content-center items-center gap-8 px-5 py-10 sm:px-8 md:min-h-[calc(100svh-4rem)] md:grid-cols-[5fr_7fr] md:gap-10 md:py-16 lg:gap-16 lg:px-12"
         >
           <div className="max-w-xl">
-            <h1 id="visitas-titulo" className="text-5xl font-medium leading-[0.96] tracking-tight sm:text-6xl lg:text-8xl">
+            <h1
+              id="visitas-titulo"
+              className="text-5xl font-medium leading-[0.96] tracking-tight sm:text-6xl lg:text-8xl"
+            >
               Visitas virtuais
             </h1>
             <p className="mt-6 max-w-sm text-lg leading-relaxed text-white/85">
-              Nesta página você poderá conhecer o espaço físico e geográfico da Escola
-              Segsõ Tánh Sá e da Aldeia Kaingang. Sejam bem-vindos!
+              Nesta página você poderá conhecer o espaço físico e geográfico da
+              Escola Segsõ Tánh Sá e da Aldeia Kaingang. Sejam bem-vindos!
             </p>
             <button
               type="button"
@@ -260,11 +257,7 @@ function VirtualTourExperience({
           className="inline-flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-white/80 transition-colors hover:bg-white/10 hover:text-white cursor-pointer"
         >
           <ArrowLeft className="h-4 w-4" />
-<<<<<<< HEAD
           {onBackToAdmin ? "Voltar ao painel" : "Voltar ao site"}
-=======
-          {onBackToAdmin ? "Painel" : "Voltar ao site"}
->>>>>>> f6af9d7 (feat: enhance HeroSection and NatureSection components with optional props and improved functionality)
         </button>
         <div className="hidden items-center gap-2 text-xs font-semibold text-white/60 sm:flex">
           <Compass className="h-4 w-4" />
@@ -366,10 +359,19 @@ function VirtualTourExperience({
             className="flex h-full flex-col gap-4 items-center justify-center text-white/70"
             role="status"
           >
-            {loading && !loadError && <LoaderCircle size={20} className="animate-spin" aria-hidden="true" />}
+            {loading && !loadError && (
+              <LoaderCircle
+                size={20}
+                className="animate-spin"
+                aria-hidden="true"
+              />
+            )}
             {loadError || "Carregando visita virtual…"}
             {loadError && (
-              <button onClick={loadTour} className="underline transition-colors hover:text-white">
+              <button
+                onClick={loadTour}
+                className="underline transition-colors hover:text-white"
+              >
                 Tentar novamente
               </button>
             )}

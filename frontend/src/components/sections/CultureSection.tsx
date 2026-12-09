@@ -28,10 +28,10 @@ export const CultureSection: React.FC<CultureSectionProps> = ({
   sideImageAlt = "Celebração cultural tradicional indígena",
   backgroundColor = "#8B0000",
   showButtons = true,
-  primaryButtonLabel = "Manual de Conduta",
-  primaryButtonNavId = "manual",
-  secondaryButtonLabel = "Fale Conosco",
-  secondaryButtonNavId = "fale-conosco",
+  primaryButtonLabel = "Conhecer a escola",
+  primaryButtonNavId = "escola",
+  secondaryButtonLabel = "Ver os eventos",
+  secondaryButtonNavId = "eventos-escola",
   isEditing = false,
   onSelectNav,
 }) => {
@@ -103,33 +103,13 @@ export const CultureSection: React.FC<CultureSectionProps> = ({
                 transition={{ duration: 0.6, delay: 0.3 }}
                 className="mt-6 sm:mt-8 flex flex-wrap items-center gap-3"
               >
-<<<<<<< HEAD
-                <button
-                  type="button"
-                  onClick={() => onSelectNav("escola")}
-                  className="group inline-flex items-center justify-center gap-2 px-5 sm:px-6 py-2.5 sm:py-3 bg-[#8B0000] hover:bg-[#a30000] active:scale-95 text-white text-xs sm:text-sm 2xl:text-base font-bold tracking-wide shadow-md hover:shadow-lg transition-all cursor-pointer rounded-[3px]"
-                >
-                  <School className="w-4 h-4 text-white/90" />
-                  <span>Conhecer a escola</span>
-                  <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => onSelectNav("eventos-escola")}
-                  className="inline-flex items-center justify-center gap-2 px-5 sm:px-6 py-2.5 sm:py-3 bg-neutral-100 hover:bg-neutral-200 active:scale-95 text-neutral-800 text-xs sm:text-sm 2xl:text-base font-semibold tracking-wide border border-neutral-300/80 transition-all cursor-pointer rounded-[3px]"
-                >
-                  <Images className="w-4 h-4 text-neutral-600" />
-                  <span>Ver os eventos</span>
-                </button>
-=======
                 {primaryButtonLabel && (
                   <button
                     type="button"
                     onClick={() => handleAction(primaryButtonNavId)}
                     className="group inline-flex items-center justify-center gap-2 px-5 sm:px-6 py-2.5 sm:py-3 bg-[#8B0000] hover:bg-[#a30000] active:scale-95 text-white text-xs sm:text-sm 2xl:text-base font-bold tracking-wide shadow-md hover:shadow-lg transition-all cursor-pointer rounded-[3px]"
                   >
-                    <ShieldAlert className="w-4 h-4 text-white/90" />
+                    <School className="w-4 h-4 text-white/90" />
                     <span>{primaryButtonLabel}</span>
                     <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
                   </button>
@@ -141,11 +121,10 @@ export const CultureSection: React.FC<CultureSectionProps> = ({
                     onClick={() => handleAction(secondaryButtonNavId)}
                     className="inline-flex items-center justify-center gap-2 px-5 sm:px-6 py-2.5 sm:py-3 bg-neutral-100 hover:bg-neutral-200 active:scale-95 text-neutral-800 text-xs sm:text-sm 2xl:text-base font-semibold tracking-wide border border-neutral-300/80 transition-all cursor-pointer rounded-[3px]"
                   >
-                    <Mail className="w-4 h-4 text-neutral-600" />
+                    <Images className="w-4 h-4 text-neutral-600" />
                     <span>{secondaryButtonLabel}</span>
                   </button>
                 )}
->>>>>>> f6af9d7 (feat: enhance HeroSection and NatureSection components with optional props and improved functionality)
               </motion.div>
             )}
           </motion.div>

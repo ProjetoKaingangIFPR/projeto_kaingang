@@ -2,23 +2,14 @@ import React, { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 
 export interface HeroSlide {
-<<<<<<< HEAD
-  id: string;
-  desktopSrc: string;
-  mobileSrc?: string;
-=======
   id?: string;
-  src: string;
->>>>>>> f6af9d7 (feat: enhance HeroSection and NatureSection components with optional props and improved functionality)
+  src?: string;
+  desktopSrc?: string;
+  mobileSrc?: string;
   alt: string;
   title?: string;
 }
 
-<<<<<<< HEAD
-// Descobre os arquivos sem importar as imagens: public é servido pela raiz.
-const desktopHeroImageModules = import.meta.glob<string>(
-  "/public/images/hero/desktop/*.{jpg,jpeg,png,webp,avif,svg,JPG,JPEG,PNG,WEBP,SVG}",
-=======
 export interface HeroSectionProps {
   title?: string;
   slides?: HeroSlide[];
@@ -30,9 +21,9 @@ export interface HeroSectionProps {
 export const DEFAULT_HERO_TITLE =
   "ESCOLA KAINGANG SEGSÕ THÁN SÁ\nTERRA INDÍGENA SALTO DAS LONTRAS\nPALMAS – PARANÁ";
 
-const heroImageModules = import.meta.glob<string>(
-  "/public/images/hero/*.{jpg,jpeg,png,webp,avif,svg,JPG,JPEG,PNG,WEBP,SVG}",
->>>>>>> f6af9d7 (feat: enhance HeroSection and NatureSection components with optional props and improved functionality)
+// Descobre os arquivos sem importar as imagens: public é servido pela raiz.
+const desktopHeroImageModules = import.meta.glob<string>(
+  "/public/images/hero/desktop/*.{jpg,jpeg,png,webp,avif,svg,JPG,JPEG,PNG,WEBP,SVG}",
   { query: "?url", import: "default" },
 );
 
@@ -65,6 +56,7 @@ const DYNAMIC_SLIDES: HeroSlide[] = Object.keys(desktopHeroImageModules).map(
 
     return {
       id: `hero-${index}-${fileName}`,
+      src: desktopSrc,
       desktopSrc,
       mobileSrc: mobileHeroImagesByName.get(fileName.toLowerCase()),
       alt: `Memórias da Escola Indígena - ${fileName}`,
@@ -76,6 +68,7 @@ const DYNAMIC_SLIDES: HeroSlide[] = Object.keys(desktopHeroImageModules).map(
 const FALLBACK_SLIDES: HeroSlide[] = [
   {
     id: "fallback-amostra",
+    src: "/images/amostra.jpeg",
     desktopSrc: "/images/amostra.jpeg",
     mobileSrc: "/images/amostra.jpeg",
     alt: "Memórias da Escola Indígena",
@@ -118,7 +111,13 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
 
   const safeIndex = currentSlideIndex % slides.length;
   const activeSlide = slides[safeIndex] || slides[0];
-  const activeKey = activeSlide.id || `slide-${safeIndex}-${activeSlide.src}`;
+  const desktopImage =
+    activeSlide.src || activeSlide.desktopSrc || "/images/amostra.jpeg";
+  const mobileImage =
+    !activeSlide.desktopSrc || activeSlide.src === activeSlide.desktopSrc
+      ? activeSlide.mobileSrc
+      : undefined;
+  const activeKey = activeSlide.id || `slide-${safeIndex}-${desktopImage}`;
   const titleLines = title.split("\n");
 
   return (
@@ -146,16 +145,12 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
             transition={{ duration: 1.2, ease: [0.16, 1, 0.3, 1] }}
             className="absolute inset-0 w-full h-full"
           >
-<<<<<<< HEAD
             <picture className="block h-full w-full">
-              {activeSlide.mobileSrc && (
-                <source
-                  media="(max-width: 767px)"
-                  srcSet={activeSlide.mobileSrc}
-                />
+              {mobileImage && (
+                <source media="(max-width: 767px)" srcSet={mobileImage} />
               )}
               <img
-                src={activeSlide.desktopSrc}
+                src={desktopImage}
                 alt={activeSlide.alt}
                 className="w-full h-full object-cover object-center select-none"
                 referrerPolicy="no-referrer"
@@ -163,15 +158,6 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
               />
             </picture>
             {/* Vinheta sutil e gradiente de iluminação natural para profundidade */}
-=======
-            <img
-              src={activeSlide.src}
-              alt={activeSlide.alt}
-              className="w-full h-full object-cover object-center select-none"
-              referrerPolicy="no-referrer"
-              loading="eager"
-            />
->>>>>>> f6af9d7 (feat: enhance HeroSection and NatureSection components with optional props and improved functionality)
             <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-black/25 pointer-events-none" />
           </motion.div>
         </AnimatePresence>

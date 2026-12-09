@@ -3,17 +3,13 @@ import { Render } from "@puckeditor/core";
 import { Navbar } from "./components/layout/Navbar";
 import { Footer } from "./components/layout/Footer";
 import { AboutSection } from "./components/sections/AboutSection";
-import VirtualVisitsPage from "./VirtualVisitsPage";
-import AdminPage from "./admin/AdminPage";
-<<<<<<< HEAD
-import { AboutSection } from "./components/sections/AboutSection";
 import { StoriesSection } from "./components/sections/StoriesSection";
 import { SchoolMemoriesPage } from "./components/sections/SchoolMemoriesPage";
-=======
+import VirtualVisitsPage from "./VirtualVisitsPage";
+import AdminPage from "./admin/AdminPage";
 import { api } from "./admin/api";
 import { homeConfig, type HomeData } from "./puck/homeConfig";
 import { DEFAULT_HOME_DATA } from "./puck/defaultHomeData";
->>>>>>> f6af9d7 (feat: enhance HeroSection and NatureSection components with optional props and improved functionality)
 
 function MainApp() {
   const [activeSection, setActiveSection] = useState("inicio");
@@ -45,8 +41,21 @@ function MainApp() {
       return;
     }
     setActiveSection(id);
-    if (id === "sobre" || id === "historias" || id === "escola" || id === "memorias-escola") {
-      window.history.pushState({}, "", id === "sobre" ? "/sobre" : id === "historias" ? "/historias-contadas" : "/memorias-da-escola");
+    if (
+      id === "sobre" ||
+      id === "historias" ||
+      id === "escola" ||
+      id === "memorias-escola"
+    ) {
+      window.history.pushState(
+        {},
+        "",
+        id === "sobre"
+          ? "/sobre"
+          : id === "historias"
+            ? "/historias-contadas"
+            : "/memorias-da-escola",
+      );
       window.dispatchEvent(new PopStateEvent("popstate"));
       window.scrollTo(0, 0);
       return;
@@ -56,17 +65,7 @@ function MainApp() {
     } else if (id === "visitas" || id === "visitas-info") {
       window.history.pushState({}, "", "/visitas-virtuais");
       window.dispatchEvent(new PopStateEvent("popstate"));
-    } else if (
-      id === "contato" ||
-      id === "fale-conosco" ||
-<<<<<<< HEAD
-      id === "sobre" ||
-      id === "manual"
-=======
-      id === "manual" ||
-      id === "historias"
->>>>>>> f6af9d7 (feat: enhance HeroSection and NatureSection components with optional props and improved functionality)
-    ) {
+    } else if (id === "contato" || id === "fale-conosco" || id === "manual") {
       const el =
         document.getElementById(id) ||
         document.getElementById("contato") ||
@@ -100,12 +99,18 @@ export default function App() {
 
   useEffect(() => {
     const preventMediaContextMenu = (event: MouseEvent) => {
-      if (event.target instanceof Element && event.target.closest("img, video, audio")) {
+      if (
+        event.target instanceof Element &&
+        event.target.closest("img, video, audio")
+      ) {
         event.preventDefault();
       }
     };
     const preventMediaDrag = (event: DragEvent) => {
-      if (event.target instanceof Element && event.target.closest("img, video, audio")) {
+      if (
+        event.target instanceof Element &&
+        event.target.closest("img, video, audio")
+      ) {
         event.preventDefault();
       }
     };
@@ -119,13 +124,33 @@ export default function App() {
 
   if (pathname === "/painel" || pathname === "/painel/") return <AdminPage />;
 
-  const isStoriesPage = pathname === "/historias-contadas" || pathname === "/historias-contadas/";
-  const isSchoolPage = pathname === "/memorias-da-escola" || pathname === "/memorias-da-escola/";
+  const isStoriesPage =
+    pathname === "/historias-contadas" || pathname === "/historias-contadas/";
+  const isSchoolPage =
+    pathname === "/memorias-da-escola" || pathname === "/memorias-da-escola/";
 
-  if (pathname === "/sobre" || pathname === "/sobre/" || isStoriesPage || isSchoolPage) {
+  if (
+    pathname === "/sobre" ||
+    pathname === "/sobre/" ||
+    isStoriesPage ||
+    isSchoolPage
+  ) {
     const navigateFromAbout = (id: string) => {
-      if (id === "sobre" || id === "historias" || id === "escola" || id === "memorias-escola") {
-        window.history.pushState({}, "", id === "sobre" ? "/sobre" : id === "historias" ? "/historias-contadas" : "/memorias-da-escola");
+      if (
+        id === "sobre" ||
+        id === "historias" ||
+        id === "escola" ||
+        id === "memorias-escola"
+      ) {
+        window.history.pushState(
+          {},
+          "",
+          id === "sobre"
+            ? "/sobre"
+            : id === "historias"
+              ? "/historias-contadas"
+              : "/memorias-da-escola",
+        );
         window.dispatchEvent(new PopStateEvent("popstate"));
         window.scrollTo(0, 0);
         return;
@@ -143,17 +168,22 @@ export default function App() {
     };
     return (
       <div className="min-h-screen bg-neutral-950 font-sans flex flex-col">
-<<<<<<< HEAD
-        <Navbar activeSection={isSchoolPage ? "escola" : isStoriesPage ? "historias" : "sobre"} onSelectNav={navigateFromAbout} />
-        <main className="flex-1">{isSchoolPage ? <SchoolMemoriesPage /> : isStoriesPage ? <StoriesSection /> : <AboutSection />}</main>
-        {!isStoriesPage && <Footer onSelectNav={navigateFromAbout} />}
-=======
-        <Navbar activeSection="sobre" onSelectNav={navigateFromAbout} />
+        <Navbar
+          activeSection={
+            isSchoolPage ? "escola" : isStoriesPage ? "historias" : "sobre"
+          }
+          onSelectNav={navigateFromAbout}
+        />
         <main className="flex-1">
-          <AboutSection />
+          {isSchoolPage ? (
+            <SchoolMemoriesPage />
+          ) : isStoriesPage ? (
+            <StoriesSection />
+          ) : (
+            <AboutSection />
+          )}
         </main>
-        <Footer onSelectNav={navigateFromAbout} />
->>>>>>> f6af9d7 (feat: enhance HeroSection and NatureSection components with optional props and improved functionality)
+        {!isStoriesPage && <Footer onSelectNav={navigateFromAbout} />}
       </div>
     );
   }

@@ -1,31 +1,8 @@
-<<<<<<< HEAD
-import { Hono } from 'hono';
-import { getCookie, setCookie } from 'hono/cookie';
-import { bodyLimit } from 'hono/body-limit';
-import type { Env } from './env';
-import { stories } from './stories';
-import { tourSchema } from './tour-schema';
-import { loadTour, saveTour } from './tour-store';
-import { authenticate, bootstrapConfigured, changePasswordSchema, getAdmin, hashToken, loginSchema, reserveAttempt } from './auth';
-import { hashPassword, verifyPassword } from './password';
-const app = new Hono<{Bindings: Env; Variables: {authenticated: boolean; userId: number | undefined}}>();
-const cookie = 'kaingang_admin';
-app.use('/api/*', async (c,next) => {
- c.header('Cache-Control','no-store');
- c.header('X-Content-Type-Options','nosniff');
- const origin = c.req.header('Origin');
- if (!['GET','HEAD'].includes(c.req.method) && origin && ![new URL(c.req.url).origin,...(c.env.FRONTEND_ORIGIN || '').split(',').map(value => value.trim()).filter(Boolean)].includes(origin)) return c.json({error:'Origem não permitida.'},403);
- const token = getCookie(c,cookie);
- const session = token ? await c.env.DB.prepare(`SELECT s.user_id FROM admin_sessions s JOIN admin_users u ON u.id = s.user_id
-   WHERE s.token_hash = ? AND s.session_version = u.session_version AND s.expires_at > ?`).bind(await hashToken(token),Date.now()).first<{user_id: number}>() : null;
- c.set('authenticated',Boolean(session));
- c.set('userId',session?.user_id);
- await next();
-=======
 import { Hono } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
 import { bodyLimit } from "hono/body-limit";
 import type { Env } from "./env";
+import { stories } from "./stories";
 import { tourSchema } from "./tour-schema";
 import { loadTour, saveTour } from "./tour-store";
 import { homeSchema } from "./home-schema";
@@ -40,11 +17,13 @@ import {
   reserveAttempt,
 } from "./auth";
 import { hashPassword, verifyPassword } from "./password";
+
 const app = new Hono<{
   Bindings: Env;
   Variables: { authenticated: boolean; userId: number | undefined };
 }>();
 const cookie = "kaingang_admin";
+
 app.use("/api/*", async (c, next) => {
   c.header("Cache-Control", "no-store");
   c.header("X-Content-Type-Options", "nosniff");
@@ -74,14 +53,15 @@ app.use("/api/*", async (c, next) => {
   c.set("authenticated", Boolean(session));
   c.set("userId", session?.user_id);
   await next();
->>>>>>> f6af9d7 (feat: enhance HeroSection and NatureSection components with optional props and improved functionality)
 });
+
 app.get("/api/admin/session", async (c) =>
   c.json({
     authenticated: c.get("authenticated"),
     configured: Boolean(await getAdmin(c.env.DB)) || bootstrapConfigured(c.env),
   }),
 );
+
 app.post("/api/admin/login", bodyLimit({ maxSize: 4096 }), async (c) => {
   if (!(await getAdmin(c.env.DB)) && !bootstrapConfigured(c.env))
     return c.json(
@@ -133,6 +113,7 @@ app.post("/api/admin/login", bodyLimit({ maxSize: 4096 }), async (c) => {
   });
   return c.json({ authenticated: true });
 });
+
 app.post("/api/admin/logout", async (c) => {
   const token = getCookie(c, cookie);
   if (token)
@@ -148,28 +129,16 @@ app.post("/api/admin/logout", async (c) => {
   });
   return c.json({ authenticated: false });
 });
+
 app.get("/api/tour", async (c) => c.json({ tour: await loadTour(c.env.DB) }));
 app.get("/api/home", async (c) => c.json({ data: await loadHome(c.env.DB) }));
+
 app.use("/api/admin/*", async (c, next) => {
   if (!c.get("authenticated"))
     return c.json({ error: "Entre novamente para continuar." }, 401);
   await next();
 });
-<<<<<<< HEAD
-app.get('/api/media/:id',async c=>{
- const media=await c.env.DB.prepare('SELECT object_key, content_type FROM media WHERE id = ?').bind(c.req.param('id')).first<{object_key:string;content_type:string}>();if(!media)return c.json({error:'Imagem não encontrada.'},404);
- if(!c.env.MEDIA)return c.json({error:'Configure o bucket R2 para acessar imagens.'},503);
- const etag=JSON.stringify(media.object_key);
- const headers={'Content-Type':media.content_type,'Cache-Control':'private, no-cache','ETag':etag,'X-Content-Type-Options':'nosniff'};
- if(c.req.header('If-None-Match')===etag)return new Response(null,{status:304,headers});
- const object=await c.env.MEDIA.get(media.object_key);if(!object)return c.json({error:'Imagem não encontrada.'},404);
- return new Response(object.body,{headers});
-});
-app.route('/api', stories);
-app.all('/api/*',c=>c.json({error:'Recurso não encontrado.'},404));
-app.all('*',c=>c.json({error:'Recurso não encontrado.'},404));
-app.onError((error,c)=>{console.error(error.message);return c.json({error:'Não foi possível concluir a operação.'},500);});
-=======
+
 app.post("/api/admin/password", bodyLimit({ maxSize: 8192 }), async (c) => {
   const now = Date.now();
   const client = await hashToken(
@@ -224,6 +193,7 @@ app.post("/api/admin/password", bodyLimit({ maxSize: 8192 }), async (c) => {
   });
   return c.json({ changed: true, authenticated: false });
 });
+
 app.put("/api/admin/tour", bodyLimit({ maxSize: 1000000 }), async (c) => {
   const parsed = tourSchema.safeParse(await c.req.json());
   if (!parsed.success)
@@ -234,6 +204,7 @@ app.put("/api/admin/tour", bodyLimit({ maxSize: 1000000 }), async (c) => {
   await saveTour(c.env.DB, parsed.data);
   return c.json({ saved: true });
 });
+
 app.put("/api/admin/home", bodyLimit({ maxSize: 500000 }), async (c) => {
   const parsed = homeSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success)
@@ -248,6 +219,7 @@ app.put("/api/admin/home", bodyLimit({ maxSize: 500000 }), async (c) => {
   await saveHome(c.env.DB, parsed.data);
   return c.json({ saved: true });
 });
+
 app.post(
   "/api/admin/media",
   bodyLimit({ maxSize: 20 * 1024 * 1024 }),
@@ -279,6 +251,7 @@ app.post(
     return c.json({ url: `/api/media/${id}` }, 201);
   },
 );
+
 app.get("/api/media/:id", async (c) => {
   const media = await c.env.DB.prepare(
     "SELECT object_key, content_type FROM media WHERE id = ?",
@@ -291,21 +264,26 @@ app.get("/api/media/:id", async (c) => {
       { error: "Configure o bucket R2 para acessar imagens." },
       503,
     );
+  const etag = JSON.stringify(media.object_key);
+  const headers = {
+    "Content-Type": media.content_type,
+    "Cache-Control": "private, no-cache",
+    ETag: etag,
+    "X-Content-Type-Options": "nosniff",
+  };
+  if (c.req.header("If-None-Match") === etag)
+    return new Response(null, { status: 304, headers });
   const object = await c.env.MEDIA.get(media.object_key);
   if (!object) return c.json({ error: "Imagem não encontrada." }, 404);
-  return new Response(object.body, {
-    headers: {
-      "Content-Type": media.content_type,
-      "Cache-Control": "public, max-age=31536000, immutable",
-      "X-Content-Type-Options": "nosniff",
-    },
-  });
+  return new Response(object.body, { headers });
 });
+
+app.route("/api", stories);
 app.all("/api/*", (c) => c.json({ error: "Recurso não encontrado." }, 404));
 app.all("*", (c) => c.json({ error: "Recurso não encontrado." }, 404));
 app.onError((error, c) => {
   console.error(error.message);
   return c.json({ error: "Não foi possível concluir a operação." }, 500);
 });
->>>>>>> f6af9d7 (feat: enhance HeroSection and NatureSection components with optional props and improved functionality)
+
 export default app;
