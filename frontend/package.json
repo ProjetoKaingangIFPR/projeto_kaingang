@@ -11,11 +11,9 @@
     "test": "node --import tsx --test tests/*.test.ts"
   },
   "dependencies": {
-<<<<<<< HEAD
     "@fontsource-variable/source-serif-4": "^5.3.1",
-=======
     "@puckeditor/core": "^0.24.2",
->>>>>>> f6af9d7 (feat: enhance HeroSection and NatureSection components with optional props and improved functionality)
+    "@puckeditor/plugin-heading-analyzer": "^0.24.2",
     "@tailwindcss/vite": "^4.3.3",
     "@vitejs/plugin-react": "^6.1.1",
     "framer-motion": "^13.4.4",

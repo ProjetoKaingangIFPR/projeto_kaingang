@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { Puck } from "@puckeditor/core";
 import "@puckeditor/core/puck.css";
+import headingAnalyzer from "@puckeditor/plugin-heading-analyzer";
+import "@puckeditor/plugin-heading-analyzer/dist/index.css";
 import { ArrowLeft, ExternalLink } from "lucide-react";
 import { api, ApiError } from "./api";
 import { homeConfig, type HomeData } from "../puck/homeConfig";
@@ -32,7 +34,6 @@ export default function HomeEditorPage({
         setInitialData(res?.data || DEFAULT_HOME_DATA);
       })
       .catch((error) => {
-        // Fallback para os dados atuais se a rota /api/home ainda estiver sendo criada no Worker
         setInitialData(DEFAULT_HOME_DATA);
         if (error instanceof ApiError && error.status !== 404) {
           setStatusError(true);
@@ -148,6 +149,7 @@ export default function HomeEditorPage({
             config={homeConfig}
             data={initialData}
             onPublish={handlePublish}
+            plugins={[headingAnalyzer]}
             metadata={{ activeSection: "inicio" }}
           />
         )}
