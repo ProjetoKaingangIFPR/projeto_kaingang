@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Puck } from "@puckeditor/core";
 import "@puckeditor/core/puck.css";
+import { usePuckKit } from "puck-kit/editor";
 import headingAnalyzer from "@puckeditor/plugin-heading-analyzer";
 import "@puckeditor/plugin-heading-analyzer/dist/index.css";
 import { ArrowLeft, ExternalLink } from "lucide-react";
@@ -17,6 +18,8 @@ export default function HomeEditorPage({
   onBackToAdmin,
   onSessionEnd,
 }: HomeEditorPageProps) {
+  const kit = usePuckKit(homeConfig);
+
   const [initialData, setInitialData] = useState<HomeData | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -149,7 +152,8 @@ export default function HomeEditorPage({
             config={homeConfig}
             data={initialData}
             onPublish={handlePublish}
-            plugins={[headingAnalyzer]}
+            {...kit}
+            plugins={[...kit.plugins, headingAnalyzer]}
             metadata={{ activeSection: "inicio" }}
           />
         )}

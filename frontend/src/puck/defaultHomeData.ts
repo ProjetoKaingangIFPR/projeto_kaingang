@@ -1,3 +1,4 @@
+import { defaultTokens } from "puck-kit";
 import { FRAME_TEXTS } from "../data/content";
 import {
   DEFAULT_HERO_SLIDES,
@@ -9,6 +10,8 @@ export const DEFAULT_HOME_DATA: HomeData = {
   root: {
     props: {
       title: "Memórias Vivas - Escola Indígena & Natureza",
+      tokens: defaultTokens,
+      styles: {},
       heroTitle: DEFAULT_HERO_TITLE,
       heroSlides: DEFAULT_HERO_SLIDES,
       showHeroBars: true,

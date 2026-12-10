@@ -59,8 +59,9 @@ function validateSafePayload(
   ctx: z.RefinementCtx,
   depth = 0,
   keyName?: string,
+  inStyles = false,
 ): void {
-  if (depth > 12) {
+  if (depth > 16) {
     ctx.addIssue({
       code: "custom",
       message: "Estrutura da página muito profunda.",
@@ -76,14 +77,21 @@ function validateSafePayload(
       });
       return;
     }
-    if (/(^|\s|["'=])(data:|blob:|javascript:|vbscript:)/i.test(value.trim())) {
+    if (
+      /(^|\s|["'=:(])(data:|blob:|javascript:|vbscript:)/i.test(value.trim())
+    ) {
       ctx.addIssue({
         code: "custom",
         message: "URL ou mídia embutida não permitida.",
       });
       return;
     }
-    if (keyName && IMAGE_KEYS.has(keyName) && !isSafeImageValue(value)) {
+    if (
+      !inStyles &&
+      keyName &&
+      IMAGE_KEYS.has(keyName) &&
+      !isSafeImageValue(value)
+    ) {
       ctx.addIssue({
         code: "custom",
         message: "Use uma imagem enviada ao servidor ou uma URL HTTPS.",
@@ -100,13 +108,20 @@ function validateSafePayload(
       });
       return;
     }
-    for (const item of value) validateSafePayload(item, ctx, depth + 1);
+    for (const item of value)
+      validateSafePayload(item, ctx, depth + 1, undefined, inStyles);
     return;
   }
 
   if (value && typeof value === "object") {
     for (const [key, entry] of Object.entries(value)) {
-      validateSafePayload(entry, ctx, depth + 1, key);
+      validateSafePayload(
+        entry,
+        ctx,
+        depth + 1,
+        key,
+        inStyles || key === "styles",
+      );
     }
   }
 }
@@ -119,17 +134,21 @@ const componentNodeSchema = z.object({
 export const homeSchema = z
   .object({
     root: z.object({
-      props: z.object({
-        title: z.string().max(200).optional(),
-        heroTitle: z.string().max(1000),
-        heroSlides: z.array(heroSlideSchema).max(50),
-        showHeroBars: z.boolean(),
-        showHeroCircles: z.boolean(),
-      }),
+      props: z
+        .object({
+          title: z.string().max(200).optional(),
+          heroTitle: z.string().max(1000),
+          heroSlides: z.array(heroSlideSchema).max(50),
+          showHeroBars: z.boolean(),
+          showHeroCircles: z.boolean(),
+        })
+        .passthrough(),
     }),
     content: z.array(componentNodeSchema).max(50),
   })
+  .passthrough()
   .superRefine((data, ctx) => {
+    validateSafePayload(data.root.props, ctx);
     validateSafePayload(data.content, ctx);
   });
 
